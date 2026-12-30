@@ -11,5 +11,5 @@ lint:
 	uv run mypy harness
 
 images:
-	docker build -t eval-harness-grader:base -f docker/grader/Dockerfile docker/grader
-	docker build -t eval-harness-react:base -f docker/react/Dockerfile docker/react
+	docker build -t eval-harness-grader:base -f docker/grader/Dockerfile docker
+	docker build -t eval-harness-react:base -f docker/react/Dockerfile docker

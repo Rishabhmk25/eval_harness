@@ -11,6 +11,10 @@ RUN groupadd --gid 1000 harness \
     && mkdir -p /workspace \
     && chown 1000:1000 /workspace
 
+RUN install -d -m 0555 /opt/harness
+COPY --chmod=0444 shared/transfer.py /opt/harness/transfer.py
+COPY --chmod=0444 shared/deadline.py /opt/harness/deadline.py
+
 WORKDIR /workspace
 USER 1000:1000
 CMD ["python", "--version"]

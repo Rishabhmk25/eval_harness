@@ -14,11 +14,15 @@ RUN groupadd --gid 1000 harness \
     && mkdir -p /opt/grader /workspace /reports \
     && chown 1000:1000 /workspace /reports
 
-COPY pytest.ini /opt/grader/pytest.ini
-COPY test_image.py /opt/grader/test_image.py
+COPY grader/pytest.ini /opt/grader/pytest.ini
+COPY grader/test_image.py /opt/grader/test_image.py
 
 RUN chmod 0555 /opt/grader \
     && chmod 0444 /opt/grader/pytest.ini /opt/grader/test_image.py
+
+RUN install -d -m 0555 /opt/harness
+COPY --chmod=0444 shared/transfer.py /opt/harness/transfer.py
+COPY --chmod=0444 shared/deadline.py /opt/harness/deadline.py
 
 WORKDIR /workspace
 USER 1000:1000

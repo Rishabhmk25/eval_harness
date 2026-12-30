@@ -622,60 +622,65 @@ Replay uses the original identity for lookup and writes a separate derived run. 
 
 <a id="task-t1-1b"></a>
 
-- [ ] **T1.1b · Isolation.** *Astra High* — Enforce the [resource profile](#single-host-resource-profile), non-root, no capabilities, no new privileges, no host mounts or socket, offline networking and read-only root. **Test** inspect effective limits and bounded writable tmpfs mounts.
+- [x] **T1.1b · Isolation.** *Astra High* — Enforce the [resource profile](#single-host-resource-profile), non-root, no capabilities, no new privileges, no host mounts or socket, offline networking and read-only root. **Test** inspect effective limits and bounded writable tmpfs mounts.
+  - `make test lint` passed 18 unit tests, Ruff and mypy. `uv run python -m pytest tests/ -m docker` passed 6 tests. Docker inspection and in-container checks verified cgroup v2 limits, disabled swap, isolation and writable tmpfs sizes. The offline gateway profile used the ReAct base image.
 
 <a id="task-t1-1c"></a>
 
-- [ ] **T1.1c · Transfers.** *.1 Helium · .2–.3 Sol High* — Add the transfer implementation now that the base images run.
-  - [ ] **T1.1c.1 · Trusted input.** *Helium* — Stream a trusted starter archive into the fresh workspace with `docker exec -i` and tar. Verify a nested file exists under the intended path. Use a temporary fixture here so no practice task is required.
-  - [ ] **T1.1c.2 · Helper and rebuild.** *Sol High* — Create `docker/shared/transfer.py` for bounded reads of declared regular files. Install it at a fixed read-only location in both images, rebuild with `make images` and check it runs unprivileged.
-  - [ ] **T1.1c.3 · Round trip.** *Sol High* — Use fixed argument arrays and bounded binary streams without a TTY. Check exit status. Verify exact bytes under production mount flags, including a file larger than the command log limit.
+- [x] **T1.1c · Transfers.** *.1 Helium · .2–.3 Sol High* — Add the transfer implementation now that the base images run.
+  - [x] **T1.1c.1 · Trusted input.** *Helium* — Stream a trusted starter archive into the fresh workspace with `docker exec -i` and tar. Verify a nested file exists under the intended path. Use a temporary fixture here so no practice task is required.
+  - [x] **T1.1c.2 · Helper and rebuild.** *Sol High* — Create `docker/shared/transfer.py` for bounded reads of declared regular files. Install it at a fixed read-only location in both images, rebuild with `make images` and check it runs unprivileged.
+  - [x] **T1.1c.3 · Round trip.** *Sol High* — Use fixed argument arrays and bounded binary streams without a TTY. Check exit status. Verify exact bytes under production mount flags, including a file larger than the command log limit.
 
 <a id="task-t1-1d"></a>
 
-- [ ] **T1.1d · File tools.** *Sol High* — Resolve tool paths within the workspace, reject traversal and links at open time, and cap bytes on reads and writes. Keep file transfers separate from command log truncation. **Test** a path through a symlink is rejected.
+- [x] **T1.1d · File tools.** *Sol High* — Resolve tool paths within the workspace, reject traversal and links at open time, and cap bytes on reads and writes. Keep file transfers separate from command log truncation. **Test** a path through a symlink is rejected.
+
+  - T1.1c and T1.1d verification passed. `make images` rebuilt both images. `make test lint` passed 27 unit tests, Ruff and mypy. `uv run python -m pytest tests/ -m docker -q --tb=short` passed 8 tests, including exact 1 MiB transfers and rejection of oversized files, links and FIFOs in both images.
 
 <a id="task-t1-1e"></a>
 
-- [ ] **T1.1e · Deadline.** *Astra High* — Enforce command deadlines inside the worker and terminate descendants. If cleanup cannot be confirmed, discard the container and skip partial collection. **Test** a one-second timeout returns 124 with no surviving child.
+- [x] **T1.1e · Deadline.** *Astra High* — Enforce command deadlines inside the worker and terminate descendants. If cleanup cannot be confirmed, discard the container and skip partial collection. **Test** a one-second timeout returns 124 with no surviving child.
+  - `make images` rebuilt both workers. `make test lint` passed 31 unit tests, Ruff and mypy. `uv run python -m pytest tests/ -m docker -q --tb=short --durations=5` passed 11 tests. Both workers returned 124 after one second and reaped the command, child and detached grandchild. Simulated cleanup failures blocked partial collection.
 
 <a id="task-t1-1f"></a>
 
-- [ ] **T1.1f · Output.** *Helium* — Drain both streams with bounded memory. Keep a configurable display limit, default 4,000 characters, and truncation metadata. **Test** a flood completes without blocking.
+- [x] **T1.1f · Output.** *Helium* — Drain both streams with bounded memory. Keep a configurable display limit, default 4,000 characters, and truncation metadata. **Test** a flood completes without blocking.
 
 <a id="task-t1-1g"></a>
 
-- [ ] **T1.1g · Self-check.** *Helium* — Add a guarded module entry point. **Test** from the repository root, `python -m harness.sandbox` confirms blocked egress to a controlled fixture and cleans up. Repeat after T1.2 creates `types.py`.
+- [x] **T1.1g · Self-check.** *Helium* — Add a guarded module entry point. **Test** from the repository root, `python -m harness.sandbox` confirms blocked egress to a controlled fixture and cleans up. Repeat after T1.2 creates `types.py`.
 
 **Storage lifecycle.** Avoid `docker cp` for tmpfs. The trusted supervisor must keep each container running until its data is collected. Stop agent work and verify that no writers remain, collect outputs, then remove the agent container. Apply the same order to the grader and its report. Never extract an agent-controlled archive onto the host. [Docker copy limitations](https://docs.docker.com/reference/cli/docker/container/cp/) · [tmpfs lifetime](https://docs.docker.com/engine/storage/tmpfs/) · [exec lifecycle](https://docs.docker.com/reference/cli/docker/container/exec/)
 
 <a id="task-t1-2"></a>
 
-- [ ] **T1.2 · Types and loader.** *Helium* — Implement shared contracts and the task loader in sections 2.1–2.3. Provider settings belong to T1.5 and experiment planning to T2.1.
-  - [ ] **T1.2.1 · Types.** *Helium* — Define the records and interfaces. Reuse any existing sandbox result type. Verify the public task view excludes private paths and run `python -m harness.sandbox` again.
-  - [ ] **T1.2.2 · Serialization.** *Helium* — Round-trip a complete attempt and an early failure through versioned JSON. Reject unsupported versions and preserve unknown usage.
-  - [ ] **T1.2.3 · Single task.** *Helium* — Load a temporary task with safe YAML parsing. Check directory ID, allowed split, supported scorer and required fields. Verify unknown split values fail.
-  - [ ] **T1.2.4 · Pack validation.** *Helium* — Apply section 2.3 path rules. Test nested reserved names, symlinks, duplicate keys and deterministic ordering. Keep trusted starter tests distinct from writable submissions.
-  - [ ] **T1.2.5 · Digests.** *Helium* — Hash canonical paths, public and private files and trusted test identities. Reordering the same files leaves the digest unchanged. Editing one hidden assertion changes it.
+- [x] **T1.2 · Types and loader.** *Helium* — Implement shared contracts and the task loader in sections 2.1–2.3. Provider settings belong to T1.5 and experiment planning to T2.1.
+  - [x] **T1.2.1 · Types.** *Helium* — Define the records and interfaces. Reuse any existing sandbox result type. Verify the public task view excludes private paths and run `python -m harness.sandbox` again.
+  - [x] **T1.2.2 · Serialization.** *Helium* — Round-trip a complete attempt and an early failure through versioned JSON. Reject unsupported versions and preserve unknown usage.
+  - [x] **T1.2.3 · Single task.** *Helium* — Load a temporary task with safe YAML parsing. Check directory ID, allowed split, supported scorer and required fields. Verify unknown split values fail.
+  - [x] **T1.2.4 · Pack validation.** *Helium* — Apply section 2.3 path rules. Test nested reserved names, symlinks, duplicate keys and deterministic ordering. Keep trusted starter tests distinct from writable submissions.
+  - [x] **T1.2.5 · Digests.** *Helium* — Hash canonical paths, public and private files and trusted test identities. Reordering the same files leaves the digest unchanged. Editing one hidden assertion changes it.
 
 <a id="task-t1-3"></a>
 
-- [ ] **T1.3 · First task.** *Helium* — Validate the palindrome fixture independently using the image rebuilt in T1.1c. No automated grader code is needed.
-  - [ ] **T1.3.1 · Fixture.** *Helium* — Create `practice/is_palindrome` from section 2.3, the importable stub, the reference and six cases covering empty, punctuation-only, mixed case, numeric, positive and negative inputs. Verify the draft fixture loads. Permit a draft without a frozen test inventory only during fixture authoring.
-  - [ ] **T1.3.2 · Reference control.** *Helium* — Stage the starter, trusted reference overlay and hidden tests manually in a fresh offline grader. Run the section 2.3 command. Capture six passing test IDs before removing the container.
-  - [ ] **T1.3.3 · Starter control.** *Helium* — Repeat from a clean workspace without the reference overlay. Require the same six IDs and six expected failures. Save the trusted inventory and refresh the task digest.
+- [x] **T1.3 · First task.** *Helium* — Validate the palindrome fixture independently using the image rebuilt in T1.1c. No automated grader code is needed.
+  - [x] **T1.3.1 · Fixture.** *Helium* — Create `practice/is_palindrome` from section 2.3, the importable stub, the reference and six cases covering empty, punctuation-only, mixed case, numeric, positive and negative inputs. Verify the draft fixture loads. Permit a draft without a frozen test inventory only during fixture authoring.
+  - [x] **T1.3.2 · Reference control.** *Helium* — Stage the starter, trusted reference overlay and hidden tests manually in a fresh offline grader. Run the section 2.3 command. Capture six passing test IDs before removing the container.
+  - [x] **T1.3.3 · Starter control.** *Helium* — Repeat from a clean workspace without the reference overlay. Require the same six IDs and six expected failures. Save the trusted inventory and refresh the task digest.
 
 <a id="task-t1-4a"></a>
 
-- [ ] **T1.4a · Collect.** *Sol High* — Quiesce the agent as above. Copy only declared outputs into a bounded in-memory map. Validate exact paths, regular files, UTF-8, per-file and aggregate sizes. Reject links, duplicates, special files and unexpected archive entries before use. **Test** parameterize invalid submissions and verify none reach the grader.
+- [x] **T1.4a · Collect.** *Sol High* — Quiesce the agent as above. Copy only declared outputs into a bounded in-memory map. Validate exact paths, regular files, UTF-8, per-file and aggregate sizes. Reject links, duplicates, special files and unexpected archive entries before use. **Test** parameterize invalid submissions and verify none reach the grader.
+  - `make images` rebuilt both workers. `make test lint` passed 61 unit tests, Ruff and mypy. `uv run python -m pytest tests/ -m docker -q --tb=short` passed 27 Docker tests. Collection reads individual declared files without archive extraction and removes the agent before returning.
 
 <a id="task-t1-4b"></a>
 
-- [ ] **T1.4b · Assemble.** *Helium* — Create a fresh offline grader. Stage trusted starter, validated files and then hidden tests. Give it the trusted config and fresh report tmpfs. **Test** an undeclared agent-side `conftest.py` is never copied.
+- [x] **T1.4b · Assemble.** *Helium* — Create a fresh offline grader. Stage trusted starter, validated files and then hidden tests. Give it the trusted config and fresh report tmpfs. **Test** an undeclared agent-side `conftest.py` is never copied.
 
 <a id="task-t1-4c"></a>
 
-- [ ] **T1.4c · Invoke.** *Helium* — Set the grader workdir to `/workspace`. Invoke the section 2.3 command with its deadline and clean environment. **Test** both control submissions run through T1.4a–c without any import errors and produce separate reports.
+- [x] **T1.4c · Invoke.** *Helium* — Set the grader workdir to `/workspace`. Invoke the section 2.3 command with its deadline and clean environment. **Test** both control submissions run through T1.4a–c without any import errors and produce separate reports.
 
 <a id="task-t1-4d"></a>
 
