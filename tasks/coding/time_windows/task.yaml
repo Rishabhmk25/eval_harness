@@ -1,0 +1,6 @@
+id: time_windows
+split: development
+prompt: >-
+  In windows.py fix group_by_hour(timestamps) to normalize ISO-8601 timestamps to UTC before bucketing by YYYY-MM-DDTHH. Allowed edit: windows.py.
+output_files: [windows.py]
+scorer: pytest

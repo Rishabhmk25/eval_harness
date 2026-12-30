@@ -287,3 +287,54 @@ def test_timed_out_solver_retains_primary_outcome(tmp_path, failed_diagnostic):
     assert record.outcome == "limit_exceeded"
     assert record.reason_code == "active_timeout"
     assert record.correctness is (None if failed_diagnostic else True)
+
+
+def test_replay_retains_virtual_deadline_and_rejects_output_or_outcome_change(tmp_path):
+    from dataclasses import replace
+
+    from harness.artifacts import AttemptWriter, ReplayError
+    from harness.cache import RecordingLLM, ReplayLLM, ReplayWriter
+    from harness.planner import plan_experiment
+    from harness.types import Limits
+
+    arm = plan_experiment(Path("experiments/smoke.yaml")).arms[0]
+    original = AttemptWriter(tmp_path, _identity(), 0.0)
+    now = 0.0
+    original.clock = lambda: now
+
+    def delayed_reply(*args):
+        nonlocal now
+        now = 7.0
+        return _reply("done")
+
+    def execute(writer, llm):
+        return run_single_attempt(
+            writer.identity,
+            TASK,
+            TASK_DIR,
+            ReActAdapter(clock=writer.clock),
+            llm,
+            lambda _: _FakeAgent(),
+            _FakeScorer(),
+            writer=writer,
+            limits=Limits(1, 10, 5, 30, 5),
+        )
+
+    recorded = RecordingLLM(Mock(chat=delayed_reply), original, arm)
+    source = execute(original, recorded).record
+    assert source.reason_code == "active_timeout"
+
+    def replay(run_id, record):
+        writer = ReplayWriter(
+            tmp_path, replace(_identity(), run_id=run_id), _identity(), original.path, record
+        )
+        return execute(writer, ReplayLLM(_identity(), original.path, writer, arm)).record
+
+    result = replay("rerun", source)
+    assert result.durations["active_s"] == 7.0
+    assert result.reason_code == "active_timeout" and result.outcome == "limit_exceeded"
+    with pytest.raises(ReplayError, match="outcome mismatch"):
+        replay("changed", replace(source, outcome="passed"))
+    (original.path / "outputs/solution.py").write_text("changed")
+    with pytest.raises(ReplayError, match="event 5: output digest mismatch"):
+        replay("tampered", source)

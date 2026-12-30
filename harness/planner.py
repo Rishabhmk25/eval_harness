@@ -135,6 +135,7 @@ class ExperimentManifest:
             "analysis": dict(self.analysis),
             "estimate": asdict(self.estimate),
             "config_hash": self.config_hash,
+            "metadata": dict(self.metadata),
         }
 
 
@@ -387,6 +388,7 @@ def plan_experiment(
         "policy": asdict(policy),
         "arms": [asdict(a) for a in arms_tuple],
         "tasks": [{"task_key": t.task_key, "task_digest": t.task_digest} for t in tasks_tuple],
+        "trials": [asdict(t) for t in trials],
         "schedule_seed": schedule_seed,
         "analysis": analysis,
     }

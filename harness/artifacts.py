@@ -3,10 +3,12 @@
 import json
 import os
 import time
+import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from harness.events import Redactor
 from harness.tasks import validate_output_files, validate_relative_posix_path
 from harness.types import Attempt, Event, Grade, Submission, attempt_from_json, attempt_to_json
 
@@ -22,8 +24,12 @@ class ReplayError(RuntimeError):
         super().__init__(f"Replay divergence at event {seq}: {reason}")
 
 
-def _publish(path: Path, data: str) -> None:
-    temporary = path.with_suffix(".tmp")
+def _publish(path: Path, data: str, *, mutable: bool = False) -> None:
+    temporary = (
+        path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+        if mutable
+        else path.with_suffix(".tmp")
+    )
     with temporary.open("x", encoding="utf-8") as stream:
         stream.write(data)
         stream.flush()
@@ -39,6 +45,7 @@ class AttemptWriter:
         task = validate_relative_posix_path(identity.task_key)
         if task.count("/") != 1 or identity.repeat < 0 or identity.attempt_number < 1:
             raise ValueError("Invalid attempt identity")
+        self.redactor = Redactor()
         self.identity = identity
         self.start = start
         self.clock = time.monotonic
@@ -68,7 +75,7 @@ class AttemptWriter:
             elapsed_ms=(self.clock() - self.start) * 1000,
         )
         with (self.path / "events.jsonl").open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(asdict(ordered), allow_nan=False) + "\n")
+            stream.write(json.dumps(asdict(self.redactor.event(ordered)), allow_nan=False) + "\n")
             stream.flush()
 
     def solver_finished(self) -> None:

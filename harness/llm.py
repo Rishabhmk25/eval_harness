@@ -539,7 +539,9 @@ class OpenAICompatibleLLM:
                     raise PermanentLLMError(str(exc)) from exc
                 if self._journal:
                     try:
-                        self._journal.reserve(reservation.id, reservation.reserved_tokens, self.attempt_key)
+                        self._journal.reserve(
+                            reservation.id, reservation.reserved_tokens, self.attempt_key
+                        )
                     except Exception:
                         self._account_limiter.cancel_before_send(reservation)
                         raise
@@ -580,9 +582,7 @@ class OpenAICompatibleLLM:
                 if self._deadline_monotonic is not None:
                     left = self._deadline_monotonic - self._clock()
                     if delay >= left:
-                        raise TransientLLMError(
-                            "Retry backoff exceeds remaining deadline"
-                        ) from exc
+                        raise TransientLLMError("Retry backoff exceeds remaining deadline") from exc
                 self._sleep(delay)
                 continue
 

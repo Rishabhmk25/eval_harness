@@ -1,0 +1,4 @@
+[
+  "hidden.test_time_windows::test_equivalent_instants_different_offsets",
+  "hidden.test_time_windows::test_date_rollover_to_utc"
+]

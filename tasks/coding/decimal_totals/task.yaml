@@ -1,0 +1,6 @@
+id: decimal_totals
+split: development
+prompt: >-
+  In totals.py fix sum_rounded(amounts) using Decimal and ROUND_HALF_UP to 2 decimal places on each line item before summing. Allowed edit: totals.py.
+output_files: [totals.py]
+scorer: pytest

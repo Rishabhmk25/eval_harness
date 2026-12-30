@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from harness.artifacts import AttemptWriter, ReplayError
-from harness.budgets import RecoveryError, RunCeilingExceeded as RunCeilingExceeded
+from harness.budgets import RecoveryError
+from harness.budgets import RunCeilingExceeded as RunCeilingExceeded
 from harness.llm import LLMError
 from harness.planner import ExperimentManifest, PlannedTrial
 from harness.ratelimit import DailyQuotaExceeded
@@ -191,6 +192,7 @@ def run_single_attempt(
         writer = AttemptWriter(runs_dir, identity, start)
     stage = "setup"
     active: float | None = None
+    solve_start = solve_end = None
     result = None
     submission = None
     grade = None
@@ -213,9 +215,18 @@ def run_single_attempt(
             if writer:
                 writer.stage(stage)
             solving = clock()
+            solve_start = solving - start
             try:
                 result = adapter.solve(public, ctx)
-            except (DockerError, LLMError, OSError, ReplayError, RecoveryError, DailyQuotaExceeded, RunCeilingExceeded):
+            except (
+                DockerError,
+                LLMError,
+                OSError,
+                ReplayError,
+                RecoveryError,
+                DailyQuotaExceeded,
+                RunCeilingExceeded,
+            ):
                 raise
             except Exception as exc:
                 crashed = True
@@ -223,10 +234,11 @@ def run_single_attempt(
             finally:
                 if writer:
                     writer.solver_finished()
-                active = clock() - solving
+                solve_end = clock() - start
+                active = solve_end - solve_start
             if limits and active > limits.active_timeout_s:
                 limit = "active_timeout"
-            if limits and clock() - start > limits.hard_timeout_s:
+            if limits and solve_end > limits.hard_timeout_s:
                 limit = "hard_timeout"
             if result and limits:
                 usage = result.usage
@@ -283,7 +295,12 @@ def run_single_attempt(
         config_hash=config_hash,
         git_commit=git_commit,
         timestamps={"started": started, "finished": datetime.now(UTC).isoformat()},
-        durations={"wall_s": clock() - start, "active_s": active},
+        durations={
+            "wall_s": clock() - start,
+            "active_s": active,
+            "solve_start_s": solve_start,
+            "solve_end_s": solve_end,
+        },
     )
     if writer:
         writer.finish(record, grade)
@@ -434,7 +451,9 @@ def run_experiment(
     with ThreadPoolExecutor(max_workers=manifest.policy.concurrency) as pool:
         trials = deque(manifest.trials)
         while trials or in_flight:
-            while trials and len(in_flight) < manifest.policy.concurrency and not stop_event.is_set():
+            while (
+                trials and len(in_flight) < manifest.policy.concurrency and not stop_event.is_set()
+            ):
                 reason = ceiling_check() if ceiling_check else None
                 if reason:
                     stop_reason = stop_reason or reason

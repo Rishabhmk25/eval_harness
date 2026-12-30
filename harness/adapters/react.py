@@ -186,6 +186,7 @@ class ReActAdapter:
         iterations = 0
         model_calls = 0
         upstream_requests: int | None = 0
+        replay_hits = 0
         tool_calls_count = 0
         prompt_tokens: int | None = 0
         completion_tokens: int | None = 0
@@ -193,7 +194,9 @@ class ReActAdapter:
         last_answer: str | None = None
         stop_reason = "max_model_calls"
 
-        def emit(kind: str, summary: str, *, call_id: str | None = None, payload_ref: str | None = None) -> None:
+        def emit(
+            kind: str, summary: str, *, call_id: str | None = None, payload_ref: str | None = None
+        ) -> None:
             nonlocal seq
             if self._on_event is None and emit_event is None:
                 return
@@ -236,6 +239,7 @@ class ReActAdapter:
             completion_tokens = _add_usage_count(completion_tokens, reply.usage.completion_tokens)
             upstream_requests = _add_usage_count(upstream_requests, reply.usage.upstream_requests)
 
+            replay_hits += reply.usage.replay_hits or 0
             assistant_msg = dict(reply.message)
             messages.append(assistant_msg)
             content = assistant_msg.get("content")
@@ -297,8 +301,8 @@ class ReActAdapter:
                 model_calls=model_calls,
                 upstream_requests=upstream_requests,
                 tool_calls=tool_calls_count,
-                replay_hits=0,
-                source="adapter",
+                replay_hits=replay_hits,
+                source="replay" if replay_hits else "adapter",
             ),
             output_manifest=written,
         )

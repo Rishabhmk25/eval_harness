@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import threading
 from pathlib import Path
 from typing import Any
 
+from harness.artifacts import _publish
 from harness.types import RunPolicy
 
 
@@ -22,6 +24,9 @@ class RecoveryError(RuntimeError):
 class AdmissionJournal:
     def __init__(self, directory: Path, policy: RunPolicy, *, resume: bool) -> None:
         self.path = directory / "admission.jsonl"
+        # A separate durable head detects loss of even a whole, valid JSONL suffix.
+        self.head = directory / "admission.head"
+        self.checksum = hashlib.sha256()
         self.policy = policy
         self.lock = threading.Lock()
         self.holds: dict[str, int] = {}
@@ -39,10 +44,13 @@ class AdmissionJournal:
                     try:
                         entry = json.loads(line)
                         self._apply(entry)
+                        self.checksum.update(line)
                     except (ValueError, TypeError, KeyError) as exc:
                         raise RecoveryError("Malformed live admission journal") from exc
             if not self.seq:
                 raise RecoveryError("Empty live admission journal")
+            if not self.head.is_file() or self.head.read_text() != self.checksum.hexdigest():
+                raise RecoveryError("Damaged admission journal or missing head")
         else:
             self.path.touch(exist_ok=False)
             self._append({"action": "open"})
@@ -77,10 +85,13 @@ class AdmissionJournal:
         self.failed = True
         entry["seq"] = self.seq + 1
         self._apply(entry)
-        with self.path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(entry, allow_nan=False) + "\n")
+        line = (json.dumps(entry, allow_nan=False) + "\n").encode()
+        with self.path.open("ab") as stream:
+            stream.write(line)
             stream.flush()
             os.fsync(stream.fileno())
+        self.checksum.update(line)
+        _publish(self.head, self.checksum.hexdigest(), mutable=True)
         self.failed = False
 
     def _ceiling(self, required: int) -> str | None:
@@ -88,7 +99,10 @@ class AdmissionJournal:
             raise RecoveryError("Admission journal unavailable")
         if len(self.holds) + len(self.settled) >= self.policy.max_upstream_requests:
             return "max_upstream_requests"
-        if sum(self.holds.values()) + sum(self.settled.values()) + required > self.policy.max_total_tokens:
+        if (
+            sum(self.holds.values()) + sum(self.settled.values()) + required
+            > self.policy.max_total_tokens
+        ):
             return "max_total_tokens"
         return None
 
@@ -101,8 +115,14 @@ class AdmissionJournal:
             reason = self._ceiling(tokens)
             if reason:
                 raise RunCeilingExceeded(reason)
-            self._append({"action": "reserve", "transmission_id": tx,
-                          "tokens": tokens, "attempt_key": attempt_key})
+            self._append(
+                {
+                    "action": "reserve",
+                    "transmission_id": tx,
+                    "tokens": tokens,
+                    "attempt_key": attempt_key,
+                }
+            )
 
     def settle(self, tx: str, tokens: int) -> None:
         with self.lock:

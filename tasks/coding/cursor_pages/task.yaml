@@ -1,0 +1,6 @@
+id: cursor_pages
+split: development
+prompt: >-
+  In pagination.py fix collect_all(fetch_page) so it follows pagination until next_cursor is None, even when an intermediate page returns no items. Allowed edit: pagination.py. Example: see test_public.py.
+output_files: [pagination.py]
+scorer: pytest

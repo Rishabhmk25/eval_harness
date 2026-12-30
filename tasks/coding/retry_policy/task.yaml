@@ -1,0 +1,6 @@
+id: retry_policy
+split: development
+prompt: >-
+  In retry.py fix run_with_retry(fn, max_attempts) to call fn up to max_attempts total times (inclusive), returning on success and re-raising on final failure. Allowed edit: retry.py.
+output_files: [retry.py]
+scorer: pytest

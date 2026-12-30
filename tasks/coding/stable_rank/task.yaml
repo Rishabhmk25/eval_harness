@@ -1,0 +1,6 @@
+id: stable_rank
+split: development
+prompt: >-
+  In ranking.py fix rank_page(items, page, size) to sort by descending score with ascending id as secondary tie-breaker before slicing the requested page (0-indexed). Allowed edit: ranking.py.
+output_files: [ranking.py]
+scorer: pytest

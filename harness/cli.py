@@ -1,11 +1,21 @@
-"""Command-line entry point for the Agent Eval Harness."""
+"""Command-line entry point for the Agent Eval Harness (T0.1.1, T2.6)."""
 
 from __future__ import annotations
 
 import argparse
+import json
+import uuid
 from collections.abc import Sequence
+from pathlib import Path
 
 from harness import __version__
+from harness.analysis.diff import compare
+from harness.analysis.report import render_json, render_markdown, write_report
+from harness.analysis.statistics import load_arm
+from harness.artifacts import ReplayError
+from harness.experiment import replay_attempt, run_plan
+from harness.planner import PlanError, format_plan_summary, plan_experiment
+from harness.runner import AttemptIdentity
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -18,13 +28,217 @@ def build_parser() -> argparse.ArgumentParser:
         action="version",
         version=f"%(prog)s {__version__}",
     )
+    sub = parser.add_subparsers(dest="command")
+
+    p_plan = sub.add_parser("plan", help="Resolve an experiment YAML and print cost estimates.")
+    p_plan.add_argument("experiment", type=Path)
+    p_plan.add_argument("--concurrency", type=int, default=None)
+    p_plan.add_argument("--tasks-root", type=Path, default=Path("tasks"))
+
+    p_run = sub.add_parser("run", help="Execute a frozen experiment plan.")
+    p_run.add_argument("experiment", type=Path)
+    p_run.add_argument("--concurrency", type=int, default=None)
+    p_run.add_argument("--run-id", default=None)
+    p_run.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    p_run.add_argument("--tasks-root", type=Path, default=Path("tasks"))
+
+    p_resume = sub.add_parser("resume", help="Resume an interrupted run from its frozen manifest.")
+    p_resume.add_argument("run_id")
+    p_resume.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    p_resume.add_argument("--tasks-root", type=Path, default=Path("tasks"))
+
+    p_replay = sub.add_parser("replay", help="Replay recorded attempts offline.")
+    p_replay.add_argument("run_id")
+    p_replay.add_argument("--offline", action="store_true", help="Disable upstream access.")
+    p_replay.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    p_replay.add_argument("--tasks-root", type=Path, default=Path("tasks"))
+    p_replay.add_argument("--derived-run-id", default=None)
+    p_replay.add_argument("--arm", default=None)
+    p_replay.add_argument("--task", default=None)
+    p_replay.add_argument("--repeat", type=int, default=0)
+    p_replay.add_argument("--attempt", type=int, default=1)
+
+    p_report = sub.add_parser("report", help="Rebuild report.md and summary.json from artifacts.")
+    p_report.add_argument("run_id")
+    p_report.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    p_report.add_argument("--json", action="store_true")
+
+    p_diff = sub.add_parser("diff", help="Compare two arms (<run_id>/<arm_id>).")
+    p_diff.add_argument("arm_a")
+    p_diff.add_argument("arm_b")
+    p_diff.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    p_diff.add_argument("--json", action="store_true")
+
+    p_val = sub.add_parser("validate-pack", help="Validate and freeze a coding task pack.")
+    p_val.add_argument("pack", type=Path)
+    p_val.add_argument("--write-inventory", action="store_true")
+
     return parser
+
+
+def _parse_arm_selector(selector: str) -> tuple[str, str]:
+    if selector.count("/") != 1:
+        raise ValueError(f"Expected <run_id>/<arm_id>, got {selector!r}")
+    run_id, arm_id = selector.split("/", 1)
+    if not run_id or not arm_id:
+        raise ValueError(f"Invalid selector {selector!r}")
+    return run_id, arm_id
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
-    parser.parse_args(argv)
-    parser.print_help()
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help()
+        return 0
+
+    try:
+        if args.command == "plan":
+            manifest = plan_experiment(
+                args.experiment,
+                tasks_root=args.tasks_root,
+                concurrency_override=args.concurrency,
+            )
+            print(format_plan_summary(manifest))
+            return 0
+
+        if args.command == "run":
+            manifest = plan_experiment(
+                args.experiment,
+                tasks_root=args.tasks_root,
+                concurrency_override=args.concurrency,
+            )
+            run_id = args.run_id or f"{manifest.name}-{uuid.uuid4().hex[:8]}"
+            result = run_plan(
+                manifest,
+                runs_dir=args.runs_dir,
+                run_id=run_id,
+                tasks_root=args.tasks_root,
+            )
+            print(
+                f"run_id={run_id} completed={len(result.completed)} pending={len(result.pending)}"
+            )
+            if result.pending or result.worker_errors or result.stop_reason:
+                return 1
+            return 0
+
+        if args.command == "resume":
+            run_dir = args.runs_dir / args.run_id
+            manifest_path = run_dir / "manifest.json"
+            if not manifest_path.is_file():
+                print(f"Error: manifest not found for run {args.run_id!r}")
+                return 1
+            result = run_plan(
+                manifest_path,
+                runs_dir=args.runs_dir,
+                run_id=args.run_id,
+                tasks_root=args.tasks_root,
+                resume=True,
+            )
+            print(
+                f"run_id={args.run_id} resumed_completed={len(result.completed)} "
+                f"pending={len(result.pending)}"
+            )
+            if result.pending or result.worker_errors or result.stop_reason:
+                return 1
+            return 0
+
+        if args.command == "replay":
+            if not args.offline:
+                print("Error: replay requires --offline (live fallback is disabled)")
+                return 2
+            source_dir = args.runs_dir / args.run_id
+            manifest_path = source_dir / "manifest.json"
+            if not manifest_path.is_file():
+                print(f"Error: manifest not found for run {args.run_id!r}")
+                return 1
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            arm_id = args.arm or manifest["arms"][0]["id"]
+            task_key = args.task or manifest["tasks"][0]["task_key"]
+            derived_id = args.derived_run_id or f"replay-{args.run_id}-{uuid.uuid4().hex[:6]}"
+            source = AttemptIdentity(
+                run_id=args.run_id,
+                arm_id=arm_id,
+                task_key=task_key,
+                repeat=args.repeat,
+                attempt_number=args.attempt,
+            )
+            execution = replay_attempt(
+                source,
+                derived_id,
+                runs_dir=args.runs_dir,
+                tasks_root=args.tasks_root,
+            )
+            outcome = execution.record.outcome if execution.record else "interrupted"
+            print(f"derived_run_id={derived_id} outcome={outcome}")
+            return 0
+
+        if args.command == "report":
+            run_dir = args.runs_dir / args.run_id
+            if not (run_dir / "manifest.json").is_file():
+                print(f"Error: manifest not found for run {args.run_id!r}")
+                return 1
+            json_path, md_path = write_report(run_dir)
+            if args.json:
+                print(json_path.read_text(encoding="utf-8"), end="")
+            else:
+                print(md_path.read_text(encoding="utf-8"), end="")
+            return 0
+
+        if args.command == "diff":
+            run_a, arm_a = _parse_arm_selector(args.arm_a)
+            run_b, arm_b = _parse_arm_selector(args.arm_b)
+            comp = compare(
+                load_arm(args.runs_dir / run_a, arm_a),
+                load_arm(args.runs_dir / run_b, arm_b),
+            )
+            payload = {
+                "run_id": f"{run_a}:{arm_a}_vs_{run_b}:{arm_b}",
+                "name": "diff",
+                "mode": "report",
+                "split": "",
+                "config_hash": "",
+                "unresolved_holds": 0,
+                "arms": [],
+                "comparison": {
+                    "planned_pairs": comp.planned_pairs,
+                    "valid_pairs": comp.valid_pairs,
+                    "planned_tasks": comp.planned_tasks,
+                    "matched_tasks": comp.matched_tasks,
+                    "pair_coverage": comp.pair_coverage,
+                    "task_coverage": comp.task_coverage,
+                    "provisional": comp.provisional,
+                    "dropped": {f"{k[0]}#{k[1]}": v for k, v in comp.dropped.items()},
+                    "task_differences_pp": dict(comp.task_differences_pp),
+                    "difference_pp": {
+                        "mean": comp.difference_pp.mean,
+                        "interval": comp.difference_pp.interval,
+                        "seed": comp.difference_pp.seed,
+                        "samples": comp.difference_pp.samples,
+                        "warnings": list(comp.difference_pp.warnings),
+                    },
+                },
+            }
+            if args.json:
+                print(render_json(payload), end="")
+            else:
+                print(render_markdown(payload), end="")
+            return 0
+
+        if args.command == "validate-pack":
+            from harness.validate_pack import validate_pack
+
+            results = validate_pack(args.pack, write_inventory=args.write_inventory)
+            print(f"Validated {len(results)} tasks in {args.pack}")
+            return 0
+
+    except (PlanError, ReplayError, ValueError, FileNotFoundError) as exc:
+        print(f"Error: {exc}")
+        return 1
+    except Exception as exc:
+        print(f"Error: {type(exc).__name__}: {exc}")
+        return 1
+
     return 0
 
 

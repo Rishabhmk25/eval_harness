@@ -761,38 +761,41 @@ Replay uses the original identity for lookup and writes a separate derived run. 
 
 <a id="task-t2-3"></a>
 
-- [ ] **T2.3 · Runner.** *.1–.2 Helium · .3–.5 Astra High* — Execute and resume the same frozen plan.
+- [x] **T2.3 · Runner.** *.1–.2 Helium · .3–.5 Astra High* — Execute and resume the same frozen plan.
   - [x] **T2.3.1 · Workers.** *Helium* — Enforce frozen concurrency and host capacity. Verify a plan exceeding RAM, CPU or disk headroom is refused and one agent crash does not cancel other work.
   - [x] **T2.3.2 · Quota stop.** *Helium* — Stop scheduling at configured daily or run ceilings. Drain active work within reservations. Verify pending trials have no fabricated outcome and a shared cap is never an agent failure.
-  - [ ] **T2.3.3 · Interrupt.** *Astra High* — Interrupt after two of four records. In an isolated fixture, abruptly stop the runner during an attempt. Test stale-resource cleanup twice and verify active and foreign resources survive. Simulate a hung daemon and failed artifact write.
-  - [ ] **T2.3.4 · Resume.** *Astra High* — Restore completed records, budget holds and interrupted state before scheduling. Verify only two unfinished trials relaunch when eligible. Keep all started attempts within the inclusive cap.
-  - [ ] **T2.3.5 · Guardrails.** *Astra High* — Use exclusive run and account locks. Reject overlapping resume, changed configuration and unresolved live holds that cannot be bounded. A completed run launches no attempts.
+  - [x] **T2.3.3 · Interrupt.** *Astra High* — Interrupt after two of four records. In an isolated fixture, abruptly stop the runner during an attempt. Test stale-resource cleanup twice and verify active and foreign resources survive. Simulate a hung daemon and failed artifact write.
+  - [x] **T2.3.4 · Resume.** *Astra High* — Restore completed records, budget holds and interrupted state before scheduling. Verify only two unfinished trials relaunch when eligible. Keep all started attempts within the inclusive cap.
+  - [x] **T2.3.5 · Guardrails.** *Astra High* — Use exclusive run and account locks. Reject overlapping resume, changed configuration and unresolved live holds that cannot be bounded. A completed run launches no attempts.
+    - Use `harness.experiment.run_plan` with the same run ID and `resume=True` to continue a frozen plan. The return value covers newly launched work. Each attempt directory consumes a start. Live admission uses `admission.jsonl` and a checksum in `admission.head`. Missing or inconsistent state blocks dispatch.
 
 <a id="task-t2-4"></a>
 
-- [ ] **T2.4 · Replay.** *Astra Medium* — Implement record and replay against a selected source attempt.
-  - [ ] **T2.4.1 · Recording.** *Astra Medium* — Write ordered request digests and successful replies atomically. Verify two identical prompts at different indices retain two distinct replies.
-  - [ ] **T2.4.2 · Lookup.** *Astra Medium* — Resolve source attempt, sequence and digest together. A wrong repeat, changed prompt, missing entry or malformed response must stop with a specific error.
-  - [ ] **T2.4.3 · Playback.** *Astra Medium* — Disable upstream access and replay with a virtual clock into a separate derived run. Test that changed tool output reports the first divergent event.
-  - [ ] **T2.4.4 · Quota integration.** *Astra Medium* — Replay an actual saved fixture through the T2.2 path with an upstream client that raises if contacted. Verify unchanged provider counters, zero new transmissions and matching simulated usage, outputs and outcomes.
+- [x] **T2.4 · Replay.** *Astra Medium* — Implement record and replay against a selected source attempt.
+  - [x] **T2.4.1 · Recording.** *Astra Medium* — Write ordered request digests and successful replies atomically. Verify two identical prompts at different indices retain two distinct replies.
+  - [x] **T2.4.2 · Lookup.** *Astra Medium* — Resolve source attempt, sequence and digest together. A wrong repeat, changed prompt, missing entry or malformed response must stop with a specific error.
+  - [x] **T2.4.3 · Playback.** *Astra Medium* — Disable upstream access and replay with a virtual clock into a separate derived run. Test that changed tool output reports the first divergent event.
+  - [x] **T2.4.4 · Quota integration.** *Astra Medium* — Replay an actual saved fixture through the T2.2 path with an upstream client that raises if contacted. Verify unchanged provider counters, zero new transmissions and matching simulated usage, outputs and outcomes.
+    - Use `harness.experiment.replay_attempt` with the original attempt identity and a fresh derived run ID. The Docker fixture terminated the worker process inside trial three, preserved both committed records and resumed only the two unfinished trials. A second resume launched none. Offline replay matched the output, simulated token usage and grade with no provider traffic. A changed tool result diverged at event 5.
 
 <a id="task-t2-5"></a>
 
-- [ ] **T2.5 · Reporting.** *.1–.4 Astra Medium · .5–.6 Helium* — Build the report from saved artifacts using sections 6.2–6.4.
-  - [ ] **T2.5.1 · Attempt selection.** *Astra Medium* — Select the first conclusive attempt per trial. Verify planned counts equal valid plus unresolved plus pending. All-infrastructure runs have no pass rate.
-  - [ ] **T2.5.2 · Task averages.** *Astra Medium* — Weight represented tasks equally. Reproduce the synthetic 50.0% and 66.7% scores. Verify tasks without valid trials are listed.
-  - [ ] **T2.5.3 · Uncertainty.** *Astra Medium* — Implement seeded task bootstrap and percentile interpolation. Test identical seed reproducibility and warnings on constant scores.
-  - [ ] **T2.5.4 · Paired comparison.** *Astra Medium* — Match task digests and repeat IDs. Bootstrap paired task differences. Verify 0 pp and 5/6 provisional coverage. Test zero pairs, changed graders, exactly 90% coverage and a value just below it.
-  - [ ] **T2.5.5 · Efficiency.** *Helium* — Report latency, provider consumption, unresolved charge holds and revision warnings. Verify missing usage, missing model metadata and zero successes remain explicit.
-  - [ ] **T2.5.6 · Rendering.** *Helium* — Generate Markdown and JSON from one summary. Rebuild both from saved data and verify matching numbers and coverage.
+- [x] **T2.5 · Reporting.** *.1–.4 Astra Medium · .5–.6 Helium* — Build the report from saved artifacts using sections 6.2–6.4.
+  - [x] **T2.5.1 · Attempt selection.** *Astra Medium* — Select the first conclusive attempt per trial. Verify planned counts equal valid plus unresolved plus pending. All-infrastructure runs have no pass rate.
+  - [x] **T2.5.2 · Task averages.** *Astra Medium* — Weight represented tasks equally. Reproduce the synthetic 50.0% and 66.7% scores. Verify tasks without valid trials are listed.
+  - [x] **T2.5.3 · Uncertainty.** *Astra Medium* — Implement seeded task bootstrap and percentile interpolation. Test identical seed reproducibility and warnings on constant scores.
+  - [x] **T2.5.4 · Paired comparison.** *Astra Medium* — Match task digests and repeat IDs. Bootstrap paired task differences. Verify 0 pp and 5/6 provisional coverage. Test zero pairs, changed graders, exactly 90% coverage and a value just below it.
+    - Use `harness.analysis.statistics.load_arm` and `summarize` for saved records, and `harness.analysis.diff.compare` for paired B minus A. Scores are fractions and paired differences use percentage points. Fewer than ten represented tasks triggers the small-set warning. The worked example returned 50.0%, 66.7% and 0 pp with 5/6 provisional coverage. Exactly 90% met the threshold and 89.99% did not.
+  - [x] **T2.5.5 · Efficiency.** *Helium* — Report latency, provider consumption, unresolved charge holds and revision warnings. Verify missing usage, missing model metadata and zero successes remain explicit.
+  - [x] **T2.5.6 · Rendering.** *Helium* — Generate Markdown and JSON from one summary. Rebuild both from saved data and verify matching numbers and coverage.
 
 <a id="task-t2-6"></a>
 
-- [ ] **T2.6 · CLI.** *Helium* — Connect the existing functions to the CLI using the commands below.
-  - [ ] **T2.6.1 · Plan and run.** *Helium* — Parse configuration paths and initial `--concurrency` overrides. Verify the executed manifest matches the displayed plan.
-  - [ ] **T2.6.2 · Resume and replay.** *Helium* — Accept a run ID and support `--offline` for replay. Block silent configuration overrides and any replay fallback to live calls.
-  - [ ] **T2.6.3 · Report and diff.** *Helium* — Accept run and arm selectors. Test a synthetic two-arm comparison before external adapters exist.
-  - [ ] **T2.6.4 · Exit codes.** *Helium* — Return nonzero for invalid inputs, incomplete execution and replay divergence. A completed run with wrong answers still exits successfully.
+- [x] **T2.6 · CLI.** *Helium* — Connect the existing functions to the CLI using the commands below.
+  - [x] **T2.6.1 · Plan and run.** *Helium* — Parse configuration paths and initial `--concurrency` overrides. Verify the executed manifest matches the displayed plan.
+  - [x] **T2.6.2 · Resume and replay.** *Helium* — Accept a run ID and support `--offline` for replay. Block silent configuration overrides and any replay fallback to live calls.
+  - [x] **T2.6.3 · Report and diff.** *Helium* — Accept run and arm selectors. Test a synthetic two-arm comparison before external adapters exist.
+  - [x] **T2.6.4 · Exit codes.** *Helium* — Return nonzero for invalid inputs, incomplete execution and replay divergence. A completed run with wrong answers still exits successfully.
 
 ```bash
 harness plan experiments/smoke.yaml
@@ -811,10 +814,10 @@ harness diff COMPARISON_RUN_ID/react COMPARISON_RUN_ID/direct
 
 <a id="task-t3-1"></a>
 
-- [ ] **T3.1 · Author the coding pack.** *Helium* — Build the ten original multi-file repairs listed below. Repeat the three steps for one task at a time, keeping two practice tasks separate.
-  - [ ] **T3.1.1 · Contract.** *Helium* — Write the bug description, allowed edits and a public example. Verify the broken starter reproduces the defect.
-  - [ ] **T3.1.2 · Controls.** *Helium* — Add private edge cases, a reference fix and one plausible incomplete fix. Confirm the reference alone satisfies all hidden checks.
-  - [ ] **T3.1.3 · Pack.** *Helium* — Load the accumulated task directories without changing the harness. At ten tasks, record candidate digests for independent validation in T3.2.
+- [x] **T3.1 · Author the coding pack.** *Helium* — Build the ten original multi-file repairs listed below. Repeat the three steps for one task at a time, keeping two practice tasks separate.
+  - [x] **T3.1.1 · Contract.** *Helium* — Write the bug description, allowed edits and a public example. Verify the broken starter reproduces the defect.
+  - [x] **T3.1.2 · Controls.** *Helium* — Add private edge cases, a reference fix and one plausible incomplete fix. Confirm the reference alone satisfies all hidden checks.
+  - [x] **T3.1.3 · Pack.** *Helium* — Load the accumulated task directories without changing the harness. At ten tasks, record candidate digests for independent validation in T3.2.
 
 | ID | Repair | Hidden check |
 |---|---|---|
@@ -831,22 +834,23 @@ harness diff COMPARISON_RUN_ID/react COMPARISON_RUN_ID/direct
 
 <a id="task-t3-2"></a>
 
-- [ ] **T3.2 · Task validation.** *Helium* — Create `harness validate-pack PACK` and freeze the validated pack before scored runs.
-  - [ ] **T3.2.1 · Validation.** *Helium* — Run references, starters and incomplete fixes in separate fresh graders. Require ten passing references, ten failing starters and ten failing partial fixes.
-  - [ ] **T3.2.2 · Repeatability.** *Helium* — Repeat validation and compare expected IDs and digests. Reject a deliberately unstable fixture. Record the final frozen inventory.
+- [x] **T3.2 · Task validation.** *Helium* — Create `harness validate-pack PACK` and freeze the validated pack before scored runs.
+  - [x] **T3.2.1 · Validation.** *Helium* — Run references, starters and incomplete fixes in separate fresh graders. Require ten passing references, ten failing starters and ten failing partial fixes.
+  - [x] **T3.2.2 · Repeatability.** *Helium* — Repeat validation and compare expected IDs and digests. Reject a deliberately unstable fixture. Record the final frozen inventory.
 
 <a id="task-t3-3"></a>
 
-- [ ] **T3.3 · Events.** *.1–.2 Helium · .3 Sol High* — Extend the T1.7 event writer across component boundaries.
-  - [ ] **T3.3.1 · Ordering.** *Helium* — Assign sequence numbers centrally. Label each source as runner, gateway, grader or adapter. Test matched call IDs using a synthetic gateway source.
-  - [ ] **T3.3.2 · Coverage.** *Helium* — Capture model summaries, tool names, argument digests, edits, waits, retries, usage and grade reasons. Verify a known trace can be reconstructed.
-  - [ ] **T3.3.3 · Redaction.** *Sol High* — Filter sensitive values. Verify a seeded fake secret is removed while missing events and truncated records remain visible.
+- [x] **T3.3 · Events.** *.1–.2 Helium · .3 Sol High* — Extend the T1.7 event writer across component boundaries.
+  - [x] **T3.3.1 · Ordering.** *Helium* — Assign sequence numbers centrally. Label each source as runner, gateway, grader or adapter. Test matched call IDs using a synthetic gateway source.
+  - [x] **T3.3.2 · Coverage.** *Helium* — Capture model summaries, tool names, argument digests, edits, waits, retries, usage and grade reasons. Verify a known trace can be reconstructed.
+  - [x] **T3.3.3 · Redaction.** *Sol High* — Filter sensitive values. Verify a seeded fake secret is removed while missing events and truncated records remain visible.
+    - Verified with `pytest tests -m "not docker"` (198 passed), Ruff and mypy. The seeded credential disappeared from the collector, sink and saved trace. `harness.events.read_trace` retained events 1 and 3 and flagged missing event 2 and the truncated final line.
 
 <a id="task-t3-4"></a>
 
 - [ ] **T3.4 · HumanEval pilot.** *Helium* — Optional pilot using [OpenAI HumanEval](https://github.com/openai/human-eval). Report public tasks separately because familiarity may affect scores.
-  - [ ] **T3.4.1 · Selection.** *Helium* — Pin the dataset revision, record the checksum and select 20 IDs with a fixed seed. Verify identical IDs on a second selection.
-  - [ ] **T3.4.2 · Conversion.** *Helium* — Create each task from the prompt. Append the canonical solution for the reference and wrap the official check around the imported entry point in a hidden pytest test. Validate one converted task.
+  - [x] **T3.4.1 · Selection.** *Helium* — Pin the dataset revision, record the checksum and select 20 IDs with a fixed seed. Verify identical IDs on a second selection.
+  - [x] **T3.4.2 · Conversion.** *Helium* — Create each task from the prompt. Append the canonical solution for the reference and wrap the official check around the imported entry point in a hidden pytest test. Validate one converted task.
   - [ ] **T3.4.3 · Controls.** *Helium* — Run all 20 references and starters in fresh graders. Require all references to pass and all starters to fail.
 
 **Exit check** — Adding a new coding task requires only files. A human can reconstruct what an agent tried from its trace.
@@ -857,7 +861,7 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t4-1a"></a>
 
-- [ ] **T4.1a · Protocol.** *Helium* — Implement non-streaming `POST /v1/chat/completions` using the shared client. **Test** one fixture response preserves tool-call IDs and usage.
+- [x] **T4.1a · Protocol.** *Helium* — Implement non-streaming `POST /v1/chat/completions` using the shared client. **Test** one fixture response preserves tool-call IDs and usage.
 
 <a id="task-t4-1b"></a>
 

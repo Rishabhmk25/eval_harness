@@ -1,4 +1,4 @@
-1# Agent Eval Harness · Model assignments v2.6
+# Agent Eval Harness · Model assignments v2.6
 
 Use with the [v2.6 build guide](BUILD_GUIDE.md). **Start with T0.1.1 using Gemini Helium.** Follow the [task list](#task-list) through T5.5 for the first résumé release. M6–M9 are optional extensions.
 

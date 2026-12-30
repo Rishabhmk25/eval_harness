@@ -1,0 +1,4 @@
+[
+  "hidden.test_decimal_totals::test_half_unit_boundary",
+  "hidden.test_decimal_totals::test_negative_refund"
+]
