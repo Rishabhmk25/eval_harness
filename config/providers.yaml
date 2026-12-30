@@ -2,10 +2,24 @@ providers:
   nvidia:
     base_url: "${NVIDIA_BASE_URL}"
     key_env: NVIDIA_API_KEY
-    rpm: "${NVIDIA_RPM}"
+    rpm: 40
+    rpm_env: NVIDIA_RPM  # Optional lower limit
     timeout_s: 90
   groq:
     base_url: "${GROQ_BASE_URL}"
     key_env: GROQ_API_KEY
-    rpm: "${GROQ_RPM}"
     timeout_s: 90
+    reset_timezone: UTC
+    model_limits:
+      llama-3.1-8b-instant: {rpm: 30, rpd: 14400, tpm: 6000, tpd: 500000}
+      llama-3.3-70b-versatile: {rpm: 30, rpd: 1000, tpm: 12000, tpd: 100000}
+      openai/gpt-oss-120b: {rpm: 30, rpd: 1000, tpm: 8000, tpd: 200000}
+      openai/gpt-oss-20b: {rpm: 30, rpd: 1000, tpm: 8000, tpd: 200000}
+      qwen/qwen3-32b: {rpm: 60, rpd: 1000, tpm: 6000, tpd: 500000}
+      qwen/qwen3.8-27b: {rpm: 30, rpd: 1000, tpm: 8000, tpd: 200000}
+      meta-llama/llama-4-scout-17b-16e-instruct: {rpm: 30, rpd: 1000, tpm: 30000, tpd: 500000}
+      moonshotai/kimi-k2-instruct: {rpm: 60, rpd: 1000, tpm: 10000, tpd: 300000}
+    # Reference only for audio transcription. ASH and ASD count audio seconds.
+    audio_limits:
+      whisper-large-v3: {rpm: 20, rpd: 2000, ash: 7200, asd: 28800}
+      whisper-large-v3-turbo: {rpm: 20, rpd: 2000, ash: 7200, asd: 28800}

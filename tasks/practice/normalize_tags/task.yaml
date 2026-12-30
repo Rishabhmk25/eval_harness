@@ -1,0 +1,8 @@
+id: normalize_tags
+split: practice
+prompt: >-
+  In solution.py implement normalize_tags(tags: list[str]) -> list[str].
+  Strip surrounding whitespace, lowercase each tag, remove empty entries,
+  and preserve first-occurrence order when deduplicating.
+output_files: [solution.py]
+scorer: pytest

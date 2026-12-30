@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import os
 import random
 import re
@@ -12,9 +13,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
+from harness.budgets import AdmissionJournal
+from harness.ratelimit import DailyQuotaExceeded, QuotaError, RateLimiter
 from harness.types import CallContext, CallEvidence, Reply, Usage
 
 _PLACEHOLDER_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -128,6 +132,7 @@ def load_provider_config(
     path: Path,
     provider: str,
     *,
+    model: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> ProviderConfig:
     """Parse ``config/providers.yaml`` for the selected live provider only."""
@@ -141,6 +146,18 @@ def load_provider_config(
     if provider not in providers or not isinstance(providers[provider], Mapping):
         raise ConfigError(f"Provider {provider!r} not found in {path}")
     raw = providers[provider]
+    if "model_limits" in raw:
+        profiles = raw["model_limits"]
+        if (
+            not isinstance(profiles, Mapping)
+            or not model
+            or not isinstance(profiles.get(model), Mapping)
+        ):
+            raise ConfigError(f"Missing chat quota profile for {provider} model {model!r}")
+        profile = profiles[model]
+        if set(profile) - {"rpm", "tpm", "rpd", "tpd"}:
+            raise ConfigError(f"Unsupported quota field for {model!r}")
+        raw = {**raw, **profile}
 
     base_url = _resolve_placeholders(raw.get("base_url"), environ, field_name="base_url")
     if not isinstance(base_url, str) or not base_url.strip():
@@ -152,6 +169,12 @@ def load_provider_config(
 
     rpm_raw = _resolve_placeholders(raw.get("rpm"), environ, field_name="rpm")
     rpm = _parse_positive_int(rpm_raw, field_name="rpm")
+    rpm_env = raw.get("rpm_env")
+    if rpm_env is not None:
+        if not isinstance(rpm_env, str) or not rpm_env.strip():
+            raise ConfigError("rpm_env must name an environment variable")
+        if environ.get(rpm_env):
+            rpm = min(rpm, _parse_positive_int(environ[rpm_env], field_name="rpm"))
 
     timeout_raw = _resolve_placeholders(raw.get("timeout_s", 90.0), environ, field_name="timeout_s")
     if isinstance(timeout_raw, bool):
@@ -167,6 +190,16 @@ def load_provider_config(
     if reset_tz is not None and not isinstance(reset_tz, str):
         raise ConfigError("reset_timezone must be a string when set")
 
+    rpd = _parse_optional_positive_int(raw, "rpd", environ)
+    tpd = _parse_optional_positive_int(raw, "tpd", environ)
+    if rpd is not None or tpd is not None:
+        if not reset_tz:
+            raise ConfigError("Daily caps require reset_timezone")
+        try:
+            ZoneInfo(reset_tz)
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            raise ConfigError("Invalid reset_timezone") from exc
+
     return ProviderConfig(
         name=provider,
         base_url=base_url.strip(),
@@ -174,8 +207,8 @@ def load_provider_config(
         rpm=rpm,
         timeout_s=timeout_s,
         tpm=_parse_optional_positive_int(raw, "tpm", environ),
-        rpd=_parse_optional_positive_int(raw, "rpd", environ),
-        tpd=_parse_optional_positive_int(raw, "tpd", environ),
+        rpd=rpd,
+        tpd=tpd,
         reset_timezone=reset_tz,
     )
 
@@ -324,7 +357,23 @@ def _normalize_response(
     message_raw = first.get("message") if isinstance(first, Mapping) else None
     if not isinstance(message_raw, Mapping):
         raise PermanentLLMError("Provider response missing choices[0].message")
-    message = copy.deepcopy(dict(message_raw))
+    message: dict[str, Any] = {"role": message_raw.get("role", "assistant")}
+    if "content" in message_raw:
+        message["content"] = message_raw["content"]
+    tool_calls_raw = message_raw.get("tool_calls")
+    if tool_calls_raw:
+        message["tool_calls"] = [
+            {
+                "id": tc.get("id"),
+                "type": tc.get("type", "function"),
+                "function": {
+                    "name": tc["function"]["name"],
+                    "arguments": tc["function"]["arguments"],
+                },
+            }
+            for tc in tool_calls_raw
+            if isinstance(tc, Mapping) and isinstance(tc.get("function"), Mapping)
+        ]
 
     usage_raw = raw.get("usage")
     if isinstance(usage_raw, Mapping):
@@ -378,6 +427,10 @@ class OpenAICompatibleLLM:
         sleep: Callable[[float], None] = time.sleep,
         rng: random.Random | None = None,
         deadline_monotonic: float | None = None,
+        account_limiter: RateLimiter | None = None,
+        journal: AdmissionJournal | None = None,
+        sampling: Mapping[str, Any] | None = None,
+        max_output_tokens: int | None = None,
     ) -> None:
         self.model = model
         self.attempt_key = attempt_key
@@ -390,6 +443,16 @@ class OpenAICompatibleLLM:
         self._sleep = sleep
         self._rng = rng
         self._deadline_monotonic = deadline_monotonic
+        if account_limiter is not None and (max_output_tokens is None or max_output_tokens <= 0):
+            raise ConfigError("Account admission requires a positive output bound")
+        if journal and account_limiter is None:
+            raise ConfigError("A run journal requires an account owner")
+        self._journal = journal
+        self._sampling = dict(sampling or {})
+        if self._sampling.keys() - {"temperature", "top_p", "seed"}:
+            raise ConfigError("Unknown sampling settings")
+        self._account_limiter = account_limiter
+        self._max_output_tokens = max_output_tokens
         self.call_evidence: list[CallEvidence] = []
         self.drift_events: list[DriftCheckResult] = []
         self._last_revision: str | None = None
@@ -410,7 +473,30 @@ class OpenAICompatibleLLM:
         )
 
         def _send(payload: dict[str, Any], timeout_s: float) -> Mapping[str, Any]:
-            resp = client.chat.completions.create(**payload, timeout=timeout_s)
+            from openai import APIConnectionError, APIStatusError, APITimeoutError, RateLimitError
+
+            try:
+                resp = client.chat.completions.create(**payload, timeout=timeout_s)
+            except APITimeoutError as exc:
+                raise TransientLLMError(f"Provider timeout: {exc}") from exc
+            except APIConnectionError as exc:
+                raise TransientLLMError(f"Provider connection error: {exc}") from exc
+            except RateLimitError as exc:
+                raise TransientLLMError(
+                    f"Provider rate limit (429): {exc}",
+                    status_code=429,
+                ) from exc
+            except APIStatusError as exc:
+                status = getattr(exc, "status_code", None)
+                if status is not None and (status == 429 or status >= 500):
+                    raise TransientLLMError(
+                        f"Provider HTTP {status}: {exc.message}",
+                        status_code=status,
+                    ) from exc
+                raise PermanentLLMError(
+                    f"Provider HTTP {status}: {exc.message}",
+                    status_code=status,
+                ) from exc
             return dict(resp.model_dump())
 
         return _send
@@ -426,20 +512,47 @@ class OpenAICompatibleLLM:
         )
         base_timeout = self._config.timeout_s if self._config is not None else 90.0
         payload: dict[str, Any] = {
+            **self._sampling,
             "model": self.model,
             "messages": messages,
         }
         if tools:
             payload["tools"] = tools
 
+        if self._max_output_tokens is not None:
+            payload["max_tokens"] = self._max_output_tokens
+        # Use the smoke client's estimate, including the tool schemas.
+        estimate = len(json.dumps(payload)) // 4 + 32 if self._account_limiter else 0
         last_error: LLMError | None = None
         for tx_index in range(1, self.retry_policy.max_transport_attempts + 1):
+            reservation = None
+            if self._account_limiter is not None:
+                try:
+                    reservation = self._account_limiter.acquire(
+                        estimated_input_tokens=estimate,
+                        max_output_tokens=self._max_output_tokens or 0,
+                        deadline_monotonic=self._deadline_monotonic,
+                    )
+                except DailyQuotaExceeded:
+                    raise
+                except QuotaError as exc:
+                    raise PermanentLLMError(str(exc)) from exc
+                if self._journal:
+                    try:
+                        self._journal.reserve(reservation.id, reservation.reserved_tokens, self.attempt_key)
+                    except Exception:
+                        self._account_limiter.cancel_before_send(reservation)
+                        raise
             remaining = (
                 self._deadline_monotonic - self._clock()
                 if self._deadline_monotonic is not None
                 else None
             )
             if remaining is not None and remaining <= 0:
+                if self._account_limiter is not None and reservation is not None:
+                    self._account_limiter.cancel_before_send(reservation)
+                    if self._journal:
+                        self._journal.cancel_before_send(reservation.id)
                 raise TransientLLMError("Deadline expired before upstream transmission")
             timeout_s = min(base_timeout, remaining) if remaining is not None else base_timeout
 
@@ -480,6 +593,13 @@ class OpenAICompatibleLLM:
                 transmission_index=tx_index,
                 requested_model=self.model,
             )
+            if self._account_limiter is not None and reservation is not None:
+                prompt = reply.usage.prompt_tokens
+                completion = reply.usage.completion_tokens
+                if prompt is not None and completion is not None:
+                    self._account_limiter.reconcile(reservation, actual_tokens=prompt + completion)
+                    if self._journal:
+                        self._journal.settle(reservation.id, prompt + completion)
             self.call_evidence.append(evidence)
             drift = check_model_drift(
                 self.model,

@@ -141,3 +141,149 @@ def test_scripted_pass_and_wrong_answer_produce_different_grades() -> None:
 
     assert results[0].grade is not None and results[0].grade.correctness is True
     assert results[1].grade is not None and results[1].grade.correctness is False
+
+
+@pytest.mark.parametrize(
+    ("details", "expected", "reason"),
+    [
+        ({}, "passed", "passed"),
+        ({"grade": Grade(False, "tests_failed")}, "wrong_answer", "tests_failed"),
+        ({"grade": Grade(False, "submission_timeout")}, "wrong_answer", "submission_timeout"),
+        ({"grade": Grade(None, "grader_error")}, "infra_error", "grader_error"),
+        ({"solver_crashed": True, "grade": None}, "agent_crash", "agent_crash"),
+        (
+            {"exit_code": 137, "limit_reason": "active_timeout", "runner_stop_signal": "SIGKILL"},
+            "limit_exceeded",
+            "active_timeout",
+        ),
+        ({"exit_code": 137, "oom_killed": True}, "limit_exceeded", "agent_memory_limit"),
+        ({"exit_code": 137, "infra_reason": "daemon_loss"}, "infra_error", "daemon_loss"),
+        ({"exit_code": 137}, None, "unknown_termination"),
+        ({"grade": Grade(None, "unknown_termination")}, None, "unknown_termination"),
+        (
+            {
+                "limit_reason": "max_tokens",
+                "error_stage": "grade",
+                "infra_reason": "grader_error",
+                "grade": None,
+            },
+            "limit_exceeded",
+            "max_tokens",
+        ),
+    ],
+)
+def test_classify(details, expected, reason):
+    from dataclasses import replace
+
+    from harness.runner import AttemptExecution, classify_attempt
+    from harness.types import AgentResult
+
+    result = AgentResult("done", "final_answer", 1, Usage(model_calls=1), {})
+    execution = AttemptExecution(
+        _identity(), result, Submission({"solution.py": "ok"}), Grade(True, "passed")
+    )
+    record = classify_attempt(replace(execution, **details))
+    assert (record.outcome, record.reason_code) == (expected, reason)
+    if reason == "active_timeout":
+        assert record.correctness is True and record.within_budget is False
+
+
+def _save(root: Path):
+    from harness.types import Limits
+
+    return run_single_attempt(
+        _identity(),
+        TASK,
+        TASK_DIR,
+        ReActAdapter(),
+        FakeLLM([_reply("done")]),
+        lambda labels: _FakeAgent(),
+        _FakeScorer(),
+        runs_dir=root,
+        config_hash="frozen",
+        git_commit="abc",
+        limits=Limits(1, 10, 5, 30, 5),
+    )
+
+
+def test_ordered_artifacts_and_last_allowed_call(tmp_path):
+    from harness.artifacts import load_record
+
+    result = _save(tmp_path)
+    path = tmp_path / "r1/trials/react/practice/is_palindrome/0/attempt-1"
+    record = load_record(path)
+    assert record == result.record
+    assert record.within_budget and record.outcome == "wrong_answer"
+    assert record.config_hash == "frozen" and record.git_commit == "abc"
+    assert (path / "outputs/solution.py").read_bytes() == (
+        TASK_DIR / "starter/solution.py"
+    ).read_bytes()
+    events = path / "events.jsonl"
+    rows = [json.loads(line) for line in events.read_text().splitlines()]
+    assert [r["seq"] for r in rows] == list(range(1, len(rows) + 1))
+    assert all(r["attempt_key"] == _identity().attempt_key for r in rows)
+    assert [r["kind"] for r in rows] == [
+        "setup",
+        "solve",
+        "model_request",
+        "model_response",
+        "collect",
+        "grade",
+        "wrong_answer",
+    ]
+    with pytest.raises(FileExistsError):
+        _save(tmp_path)
+    assert load_record(path) == record
+    events.write_bytes(events.read_bytes()[:-2])
+    assert load_record(path) is None
+
+
+def test_interrupted_publication(tmp_path, monkeypatch):
+    from harness.artifacts import load_record
+
+    original = Path.replace
+
+    def interrupt(source, target):
+        if target.name == "record.json":
+            assert (target.parent / "grade.json").is_file()
+            assert (target.parent / "outputs/solution.py").is_file()
+            assert (target.parent / "events.jsonl").is_file()
+            raise KeyboardInterrupt
+        return original(source, target)
+
+    monkeypatch.setattr(Path, "replace", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        _save(tmp_path)
+    path = next(tmp_path.rglob("attempt-1"))
+    assert (path / "record.tmp").exists()
+    assert not (path / "record.json").exists()
+    assert load_record(path) is None
+
+
+@pytest.mark.parametrize("failed_diagnostic", [False, True])
+def test_timed_out_solver_retains_primary_outcome(tmp_path, failed_diagnostic):
+    from harness.artifacts import load_record
+    from harness.types import AgentResult
+
+    adapter = Mock()
+    adapter.solve.return_value = AgentResult(None, "active_timeout", 1, Usage(), {})
+    scorer = Mock()
+    if failed_diagnostic:
+        scorer.score.side_effect = OSError("grader unavailable")
+    else:
+        scorer.score.return_value = Grade(True, "passed")
+
+    run_single_attempt(
+        _identity(),
+        TASK,
+        TASK_DIR,
+        adapter,
+        FakeLLM([]),
+        lambda labels: _FakeAgent(),
+        scorer,
+        runs_dir=tmp_path,
+    )
+    record = load_record(next(tmp_path.rglob("attempt-1")))
+    assert record.outcome == "limit_exceeded"
+    assert record.reason_code == "active_timeout"
+    assert record.correctness is (None if failed_diagnostic else True)

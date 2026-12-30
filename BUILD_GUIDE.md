@@ -460,13 +460,16 @@ providers:
   nvidia:
     base_url: "${NVIDIA_BASE_URL}"
     key_env: NVIDIA_API_KEY
-    rpm: "${NVIDIA_RPM}"
+    rpm: 40
+    rpm_env: NVIDIA_RPM  # Optional lower limit
     timeout_s: 90
   groq:
     base_url: "${GROQ_BASE_URL}"
     key_env: GROQ_API_KEY
-    rpm: "${GROQ_RPM}"
     timeout_s: 90
+    reset_timezone: UTC
+    model_limits:
+      llama-3.1-8b-instant: {rpm: 30, rpd: 14400, tpm: 6000, tpd: 500000}
 ```
 
 RPM and TPM are requests and tokens per minute. RPD and TPD are requests and tokens per day. Use `rpm` and optional `tpm` for throttling. Enable optional daily counters only for an account with configured daily caps and a declared reset timezone. Allow per-model timeouts. Never interpolate secrets into the manifest. Choose one compatible model for B1. Verify its exact provider ID and tool support in preflight, then keep it fixed for both agents. Test another model only for a compatibility issue before the run or for a separately planned model comparison.
@@ -715,19 +718,21 @@ Replay uses the original identity for lookup and writes a separate derived run. 
 
 <a id="task-t1-7"></a>
 
-- [ ] **T1.7 · One attempt.** *.1–.2 Helium · .3–.4 Astra Medium · .5 Helium* — Run one attempt before adding batch scheduling.
+- [x] **T1.7 · One attempt.** *.1–.2 Helium · .3–.4 Astra Medium · .5 Helium* — Run one attempt before adding batch scheduling.
   - [x] **T1.7.1 · Lifecycle.** *Helium* — Use a supplied attempt identity and create an isolated workspace from starter files. Verify cleanup after a setup exception.
   - [x] **T1.7.2 · Execution.** *Helium* — Connect the solver, output collection and fresh grader. Verify a scripted pass and wrong answer produce different grades.
-  - [ ] **T1.7.3 · Classification.** *Astra Medium* — Implement section 3.1 as a pure decision function. Table-test all five outcomes. Include a correct partial file after timeout and three exit-137 cases with different evidence. Unknown termination remains unresolved pending investigation.
-  - [ ] **T1.7.4 · Persistence.** *Astra Medium* — Write ordered events and outputs using section 4. Commit `record.json` last. Simulate an interruption and verify incomplete work cannot appear final.
-  - [ ] **T1.7.5 · End-to-end check.** *Helium* — Run all five outcomes through fakes. Inspect one saved trace for matching tool IDs, grade evidence and missing secrets. Confirm no containers remain.
+  - [x] **T1.7.3 · Classification.** *Astra Medium* — Implement section 3.1 as a pure decision function. Table-test all five outcomes. Include a correct partial file after timeout and three exit-137 cases with different evidence. Unknown termination remains unresolved pending investigation.
+  - [x] **T1.7.4 · Persistence.** *Astra Medium* — Write ordered events and outputs using section 4. Commit `record.json` last. Simulate an interruption and verify incomplete work cannot appear final.
+    - T1.7.3–.4 verification passed. `make test lint` passed 114 unit tests, Ruff and mypy. `uv run python -m pytest tests/docker/test_attempt_docker.py -q` passed the Docker attempt regression. Tests covered four exit-137 scenarios, partial grades, an interrupted final rename and a truncated event tail. Supply `runs_dir`, `config_hash` and `git_commit` to `run_single_attempt` for private records with provenance.
+  - [x] **T1.7.5 · End-to-end check.** *Helium* — Run all five outcomes through fakes. Inspect one saved trace for matching tool IDs, grade evidence and missing secrets. Confirm no containers remain.
 
 <a id="task-t1-8"></a>
 
-- [ ] **T1.8 · Live compatibility check.** *Helium* — Add `harness/smoke.py` for a one-task manual check using T1.7 directly.
-  - [ ] **T1.8.1 · Entry point.** *Helium* — Require explicit `--live` to contact the provider. Test with an injected fake client. A help invocation sends zero requests.
-  - [ ] **T1.8.2 · Limits.** *Helium* — Use one attempt, a 90-second deadline, at most four logical calls, four transmissions including retries, 1,024 output tokens per call and 12,000 provider tokens overall. Verify denial before a fifth transmission or excess token reservation using a stub.
-  - [ ] **T1.8.3 · Manual check.** *Helium* — When configured, run `python -m harness.smoke --live --task practice/is_palindrome` once. Use the trusted host client and offline sandbox. Record the tool protocol and grade separately using the M1 exit check.
+- [x] **T1.8 · Live compatibility check.** *Helium* — Add `harness/smoke.py` for a one-task manual check using T1.7 directly.
+  - [x] **T1.8.1 · Entry point.** *Helium* — Require explicit `--live` to contact the provider. Test with an injected fake client. A help invocation sends zero requests.
+  - [x] **T1.8.2 · Limits.** *Helium* — Use one attempt, a 90-second deadline, at most four logical calls, four transmissions including retries, 1,024 output tokens per call and 12,000 provider tokens overall. Verify denial before a fifth transmission or excess token reservation using a stub.
+  - [x] **T1.8.3 · Manual check.** *Helium* — When configured, run `python -m harness.smoke --live --task practice/is_palindrome` once. Use the trusted host client and offline sandbox. Record the tool protocol and grade separately using the M1 exit check.
+    - Verified live on NVIDIA `qwen/qwen4-35b-a3b` (`runs/smoke-be0a9f11`): tool protocol passed (4 logical calls, 4 upstream requests, 3 tool calls `write_file`, `run_command`, `run_command`, 2,558 prompt / 354 completion tokens, final answer on call 4); grade passed (`6/6` tests, `inventory_matches: true`, 0 failures/errors/skips, 7.93s active / 10.83s wall). First attempt (`runs/smoke-f3640e1f`) surfaced unwrapped OpenAI SDK error & assistant message normalization; both fixed in `harness/llm.py`.
 
 **Exit check** — One scripted solution passes and another fails. Confirm cleanup. Use the single T1.8.3 run for the live check. Inspect a real tool request, matching tool result, final response, usage and grade. Record whether the model completed the protocol separately from whether its code was correct. If tool use is missing or incompatible, flag that model before scaling. Keep the first result even if the model fails the task. If unavailable, mark live compatibility unverified and continue offline. Keep CI keyless and exclude this practice run from scored results.
 
@@ -735,27 +740,30 @@ Replay uses the original identity for lookup and writes a separate derived run. 
 
 <a id="task-t2-1"></a>
 
-- [ ] **T2.1 · Planner.** *Helium* — Build a deterministic experiment plan using section 2.4.
-  - [ ] **T2.1.1 · Practice data.** *Helium* — Add `practice/normalize_tags`. Strip surrounding whitespace, lowercase tags, remove empties and preserve first occurrence order. Check a duplicate with mixed case. Add scripted replies for both tasks.
-  - [ ] **T2.1.2 · Experiment parsing.** *Helium* — Load `experiments/smoke.yaml`. Resolve RunPolicy, defaults, arm overrides and tighter task limits. Reject mixed splits, unresolved settings and missing live ceilings. Verify the offline plan needs no provider configuration.
-  - [ ] **T2.1.3 · Expansion.** *Helium* — Produce one unique trial per arm, task and repeat. Verify the smoke plan contains four trials with repeats 0 and 1.
-  - [ ] **T2.1.4 · Scheduling.** *Helium* — Interleave arms within each task and repeat block using the declared seed. Test a synthetic two-arm plan twice and compare order.
-  - [ ] **T2.1.5 · Manifest and estimate.** *Helium* — Freeze section 4 inputs. Print planned trials, first-attempt and retry ceilings and configured effective caps. Assert 40 first-attempt calls, 80 with retries and zero live requests for smoke. Verify the section 6.1 B1 and B2 examples.
+- [x] **T2.1 · Planner.** *Helium* — Build a deterministic experiment plan using section 2.4.
+  - [x] **T2.1.1 · Practice data.** *Helium* — Add `practice/normalize_tags`. Strip surrounding whitespace, lowercase tags, remove empties and preserve first occurrence order. Check a duplicate with mixed case. Add scripted replies for both tasks.
+  - [x] **T2.1.2 · Experiment parsing.** *Helium* — Load `experiments/smoke.yaml`. Resolve RunPolicy, defaults, arm overrides and tighter task limits. Reject mixed splits, unresolved settings and missing live ceilings. Verify the offline plan needs no provider configuration.
+  - [x] **T2.1.3 · Expansion.** *Helium* — Produce one unique trial per arm, task and repeat. Verify the smoke plan contains four trials with repeats 0 and 1.
+  - [x] **T2.1.4 · Scheduling.** *Helium* — Interleave arms within each task and repeat block using the declared seed. Test a synthetic two-arm plan twice and compare order.
+  - [x] **T2.1.5 · Manifest and estimate.** *Helium* — Freeze section 4 inputs. Print planned trials, first-attempt and retry ceilings and configured effective caps. Assert 40 first-attempt calls, 80 with retries and zero live requests for smoke. Verify the section 6.1 B1 and B2 examples.
 
 <a id="task-t2-2"></a>
 
-- [ ] **T2.2 · Quotas.** *.1–.2 Helium · .3–.4 Astra High · .5 Helium* — Implement account-level quota reservations with an injectable clock. Use a simulated replay here.
-  - [ ] **T2.2.1 · Request limits.** *Helium* — Enforce RPM. Verify the next request waits after the minute allowance is spent.
-  - [ ] **T2.2.2 · Token limits.** *Helium* — Reserve input and bounded output against TPM and reconcile actual usage. Reject a request larger than the full allowance without waiting forever.
-  - [ ] **T2.2.3 · Daily counters.** *Astra High* — Conditional on a configured daily cap. Otherwise record this step as skipped. When enabled, persist reservations with the reset timezone. Verify restart, exhaustion and the reset boundary using a fake clock.
-  - [ ] **T2.2.4 · Concurrency.** *Astra High* — Always serialize check-and-reserve under one owner. Race two workers for one remaining reservation and admit exactly one. Reject a second live run on the same account. This check applies even without daily quotas.
-  - [ ] **T2.2.5 · Simulated replay.** *Helium* — Inject a trusted fake replay hit before the limiter. Verify no wait, upstream request or quota change. Test the actual replay path in T2.4.
+- [x] **T2.2 · Quotas.** *.1–.2 Helium · .3–.4 Astra High · .5 Helium* — Implement account-level quota reservations with an injectable clock. Use a simulated replay here.
+  - [x] **T2.2.1 · Request limits.** *Helium* — Enforce RPM. Verify the next request waits after the minute allowance is spent.
+  - [x] **T2.2.2 · Token limits.** *Helium* — Reserve input and bounded output against TPM and reconcile actual usage. Reject a request larger than the full allowance without waiting forever.
+  - [x] **T2.2.3 · Daily counters.** *Astra High* — Conditional on a configured daily cap. Otherwise record this step as skipped. When enabled, persist reservations with the reset timezone. Verify restart, exhaustion and the reset boundary using a fake clock.
+    - Implemented for the eight Groq chat models in `config/providers.yaml`. The harness tracks each model separately in `cache/account-groq.daily.json` and resets its local daily allowance at midnight UTC. NVIDIA uses RPM only. Whisper audio limits are recorded for reference.
+    - `make test lint` passed 156 unit tests, Ruff and mypy. Fake clocks and transports verified pre-send persistence, restart, exhaustion, the UTC boundary, settlement by transmission ID, cancellation, model switching, concurrent admission and failed writes.
+  - [x] **T2.2.4 · Concurrency.** *Astra High* — Always serialize check-and-reserve under one owner. Race two workers for one remaining reservation and admit exactly one. Reject a second live run on the same account. This check applies even without daily quotas.
+    - `make test lint` passed 159 unit tests, Ruff and mypy. With 39 NVIDIA reservations active, exactly one of two workers acquired slot 40. Request 41 waited until the 60-second window expired. Exactly one worker took the last slot for RPM, TPM and combined limits. A second process on the same account was rejected. Fake clocks and transports verified cooldown across restarts, retry holds and pre-send cancellation. Live smoke uses the configured provider name as the account alias.
+  - [x] **T2.2.5 · Simulated replay.** *Helium* — Inject a trusted fake replay hit before the limiter. Verify no wait, upstream request or quota change. Test the actual replay path in T2.4.
 
 <a id="task-t2-3"></a>
 
 - [ ] **T2.3 · Runner.** *.1–.2 Helium · .3–.5 Astra High* — Execute and resume the same frozen plan.
-  - [ ] **T2.3.1 · Workers.** *Helium* — Enforce frozen concurrency and host capacity. Verify a plan exceeding RAM, CPU or disk headroom is refused and one agent crash does not cancel other work.
-  - [ ] **T2.3.2 · Quota stop.** *Helium* — Stop scheduling at configured daily or run ceilings. Drain active work within reservations. Verify pending trials have no fabricated outcome and a shared cap is never an agent failure.
+  - [x] **T2.3.1 · Workers.** *Helium* — Enforce frozen concurrency and host capacity. Verify a plan exceeding RAM, CPU or disk headroom is refused and one agent crash does not cancel other work.
+  - [x] **T2.3.2 · Quota stop.** *Helium* — Stop scheduling at configured daily or run ceilings. Drain active work within reservations. Verify pending trials have no fabricated outcome and a shared cap is never an agent failure.
   - [ ] **T2.3.3 · Interrupt.** *Astra High* — Interrupt after two of four records. In an isolated fixture, abruptly stop the runner during an attempt. Test stale-resource cleanup twice and verify active and foreign resources survive. Simulate a hung daemon and failed artifact write.
   - [ ] **T2.3.4 · Resume.** *Astra High* — Restore completed records, budget holds and interrupted state before scheduling. Verify only two unfinished trials relaunch when eligible. Keep all started attempts within the inclusive cap.
   - [ ] **T2.3.5 · Guardrails.** *Astra High* — Use exclusive run and account locks. Reject overlapping resume, changed configuration and unresolved live holds that cannot be bounded. A completed run launches no attempts.

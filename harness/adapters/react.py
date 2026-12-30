@@ -126,11 +126,7 @@ def _dispatch_tool(
 
         if name == "run_command":
             argv = args.get("argv")
-            if (
-                not isinstance(argv, list)
-                or not argv
-                or not all(isinstance(x, str) for x in argv)
-            ):
+            if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
                 return "error: run_command requires non-empty list[str] 'argv'", True
             timeout_raw = args.get("timeout_s", default_timeout_s)
             if isinstance(timeout_raw, bool) or not isinstance(timeout_raw, (int, float)):
@@ -183,6 +179,8 @@ class ReActAdapter:
         ]
         tools = list(REACT_TOOLS) + list(task.public_tools)
 
+        emit_event = getattr(ctx, "emit_event", None)
+        attempt_key = getattr(ctx, "attempt_key", None) or self.attempt_key
         start_time = self._clock()
         seq = 0
         iterations = 0
@@ -195,23 +193,26 @@ class ReActAdapter:
         last_answer: str | None = None
         stop_reason = "max_model_calls"
 
-        def emit(kind: str, summary: str, *, call_id: str | None = None) -> None:
+        def emit(kind: str, summary: str, *, call_id: str | None = None, payload_ref: str | None = None) -> None:
             nonlocal seq
-            if self._on_event is None:
+            if self._on_event is None and emit_event is None:
                 return
             seq += 1
             elapsed_ms = max(0.0, (self._clock() - start_time) * 1000.0)
-            self._on_event(
-                Event(
-                    attempt_key=self.attempt_key,
-                    seq=seq,
-                    elapsed_ms=elapsed_ms,
-                    kind=kind,
-                    source="adapter",
-                    call_id=call_id,
-                    summary=summary,
-                )
+            event = Event(
+                attempt_key=attempt_key,
+                seq=seq,
+                elapsed_ms=elapsed_ms,
+                kind=kind,
+                source="adapter",
+                call_id=call_id,
+                summary=summary,
+                payload_ref=payload_ref,
             )
+            if emit_event:
+                emit_event(event)
+            if self._on_event:
+                self._on_event(event)
 
         while model_calls < max_calls:
             if (
@@ -226,7 +227,7 @@ class ReActAdapter:
 
             iterations += 1
             model_calls += 1
-            call_id = f"{self.attempt_key}:call-{model_calls}"
+            call_id = f"{attempt_key}:call-{model_calls}"
             call_ctx = _CallCtx(call_id=call_id, request_seq=model_calls)
             emit("model_request", f"Request #{model_calls}", call_id=call_id)
 
@@ -270,6 +271,7 @@ class ReActAdapter:
                     "tool_result",
                     f"{name or 'unknown'} ({'error' if is_error else 'ok'})",
                     call_id=tc_id,
+                    payload_ref=hashlib.sha256(result_text.encode()).hexdigest(),
                 )
                 messages.append(
                     {

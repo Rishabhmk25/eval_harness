@@ -21,6 +21,7 @@ from harness.llm import (
     load_provider_config,
     resolve_provider_api_key,
 )
+from harness.ratelimit import RateLimiter
 from harness.types import Reply, Usage
 
 
@@ -228,3 +229,44 @@ def test_retry_policy_recovery_exhaustion_permanent_and_deadline() -> None:
     )
     with pytest.raises(TransientLLMError, match="deadline"):
         llm_dl.chat([{"role": "user", "content": "go"}], [], _CallCtx("c4", 4))
+
+
+def test_every_retry_acquires_account_quota_before_transport() -> None:
+    owner = RateLimiter(rpm=2, tpm=1000, clock=lambda: 0.0)
+    holds = []
+
+    def transport(payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+        assert payload["max_tokens"] == 100
+        holds.append(owner.active_tokens)
+        assert owner.active_requests == len(holds)
+        if len(holds) == 1:
+            raise TransientLLMError("uncertain transmission")
+        return _ok_raw(usage={"prompt_tokens": 7, "completion_tokens": 5})
+
+    client = OpenAICompatibleLLM(
+        model="qwen/qwen4-35b-a3b",
+        transport=transport,
+        account_limiter=owner,
+        max_output_tokens=100,
+        sleep=lambda delay: None,
+    )
+    client.chat([], [], _CallCtx("c1", 1))
+    assert len(holds) == 2
+    assert holds[1] == 2 * holds[0]
+    assert owner.active_tokens == holds[0] + 12
+    assert owner.active_requests == 2
+
+
+def test_deadline_after_admission_releases_unsent_reservation() -> None:
+    owner = RateLimiter(rpm=1, tpm=1000, clock=lambda: 0.0)
+    client = OpenAICompatibleLLM(
+        model="fake",
+        transport=lambda *_: pytest.fail("expired request reached the transport"),
+        account_limiter=owner,
+        max_output_tokens=100,
+        clock=lambda: 1.0,
+        deadline_monotonic=1.0,
+    )
+    with pytest.raises(TransientLLMError, match="Deadline expired"):
+        client.chat([], [], _CallCtx("c1", 1))
+    assert (owner.active_requests, owner.active_tokens) == (0, 0)
