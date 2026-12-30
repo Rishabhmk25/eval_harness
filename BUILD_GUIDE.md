@@ -684,38 +684,40 @@ Replay uses the original identity for lookup and writes a separate derived run. 
 
 <a id="task-t1-4d"></a>
 
-- [ ] **T1.4d · Verify.** *Sol High* — Check the automated results against the trusted inventory from T1.3.
-  - [ ] **T1.4d.1 · Report contract.** *Sol High* — Read bounded XML before teardown. Require exit zero, the exact nonempty test inventory including multiplicity, and no errors, skips or failures. Reject premature exit with missing, empty, truncated or inconsistent XML. Document the shared-process limitation.
-  - [ ] **T1.4d.2 · Control regression.** *Sol High* — Repeat both T1.3 controls through the automated grader. Verify only the reference passes and each report contains exactly the six frozen IDs.
+- [x] **T1.4d · Verify.** *Sol High* — Check the automated results against the trusted inventory from T1.3.
+  - [x] **T1.4d.1 · Report contract.** *Sol High* — Read bounded XML before teardown. Require exit zero, the exact nonempty test inventory including multiplicity, and no errors, skips or failures. Reject premature exit with missing, empty, truncated or inconsistent XML. Document the shared-process limitation.
+  - [x] **T1.4d.2 · Control regression.** *Sol High* — Repeat both T1.3 controls through the automated grader. Verify only the reference passes and each report contains exactly the six frozen IDs.
 
 <a id="task-t1-4e"></a>
 
-- [ ] **T1.4e · Classify.** *Sol High* — Use a known-good control to distinguish a broken grader from a bad submission. **Test** missing, empty, syntax-invalid and wrong submissions fail, while a broken import on the trusted reference blocks the pack.
+- [x] **T1.4e · Classify.** *Sol High* — Use a known-good control to distinguish a broken grader from a bad submission. **Test** missing, empty, syntax-invalid and wrong submissions fail, while a broken import on the trusted reference blocks the pack.
+
+  - T1.4d–e verification passed. `make images` rebuilt both images. `make test lint` passed 88 unit tests, Ruff and mypy. `uv run python -m pytest tests/ -m docker -q --tb=short` passed 35 Docker tests. After tightening XML validation, `uv run python -m pytest tests/docker/test_grader.py -q --tb=short` passed all 8 grader tests. Both controls matched six frozen IDs. The reference passed six and the starter failed six with NotImplementedError. A broken reference blocked grading. Section 3.1 describes the shared-process integrity limitation.
 
 <a id="task-t1-4f"></a>
 
-- [ ] **T1.4f · Teardown.** *Helium* — Bound report collection and always remove the grader. **Test** an intentionally hanging submission yields `submission_timeout` and no leaked container.
+- [x] **T1.4f · Teardown.** *Helium* — Bound report collection and always remove the grader. **Test** an intentionally hanging submission yields `submission_timeout` and no leaked container.
 
 <a id="task-t1-5"></a>
 
-- [ ] **T1.5 · Inference.** *Helium* — Build the inference client and provider configuration from section 2.5.
-  - [ ] **T1.5.1 · Fake client.** *Helium* — Return scripted replies and typed failures. Verify order, tool-call IDs and usage without network access.
-  - [ ] **T1.5.2 · Configuration.** *Helium* — Parse `config/providers.yaml` for the selected live provider. Validate non-secret settings and timeouts. Test missing credentials with a dummy environment and ensure secret values never enter artifacts.
-  - [ ] **T1.5.3 · Client.** *Helium* — Normalize replies with SDK retries disabled. Record CallEvidence per transmission. Test missing fingerprints, a revision change and an unexpected returned model against section 2.5 using a stub.
-  - [ ] **T1.5.4 · Retry policy.** *Helium* — Use one retry layer with SDK retries disabled. Count the initial transmission toward `max_transport_attempts`, default four. Retry transient connection errors, timeouts, 429 and 5xx with bounded backoff, jitter and retry hints. Respect deadlines. Test exhaustion, recovery and permanent errors.
+- [x] **T1.5 · Inference.** *Helium* — Build the inference client and provider configuration from section 2.5.
+  - [x] **T1.5.1 · Fake client.** *Helium* — Return scripted replies and typed failures. Verify order, tool-call IDs and usage without network access.
+  - [x] **T1.5.2 · Configuration.** *Helium* — Parse `config/providers.yaml` for the selected live provider. Validate non-secret settings and timeouts. Test missing credentials with a dummy environment and ensure secret values never enter artifacts.
+  - [x] **T1.5.3 · Client.** *Helium* — Normalize replies with SDK retries disabled. Record CallEvidence per transmission. Test missing fingerprints, a revision change and an unexpected returned model against section 2.5 using a stub.
+  - [x] **T1.5.4 · Retry policy.** *Helium* — Use one retry layer with SDK retries disabled. Count the initial transmission toward `max_transport_attempts`, default four. Retry transient connection errors, timeouts, 429 and 5xx with bounded backoff, jitter and retry hints. Respect deadlines. Test exhaustion, recovery and permanent errors.
 
 <a id="task-t1-6"></a>
 
-- [ ] **T1.6 · ReAct.** *Helium* — Implement one ReAct loop behind `Adapter.solve` using only the injected sandbox, clock, events and inference interfaces. T5.2 changes launch wiring, preserving the algorithm.
-  - [ ] **T1.6.1 · Tools.** *Helium* — Route `read_file`, `write_file` and `run_command` to the sandbox. A write followed by a read must return the same content.
-  - [ ] **T1.6.2 · Conversation.** *Helium* — Return one tool result per requested ID, including multiple calls per reply and malformed or unknown calls. Verify the next reply can recover.
-  - [ ] **T1.6.3 · Stopping.** *Helium* — Stop on a final reply without tool calls or an enforced limit. Test exact-limit completion and refusal of an extra call. Log only observable actions and results.
+- [x] **T1.6 · ReAct.** *Helium* — Implement one ReAct loop behind `Adapter.solve` using only the injected sandbox, clock, events and inference interfaces. T5.2 changes launch wiring, preserving the algorithm.
+  - [x] **T1.6.1 · Tools.** *Helium* — Route `read_file`, `write_file` and `run_command` to the sandbox. A write followed by a read must return the same content.
+  - [x] **T1.6.2 · Conversation.** *Helium* — Return one tool result per requested ID, including multiple calls per reply and malformed or unknown calls. Verify the next reply can recover.
+  - [x] **T1.6.3 · Stopping.** *Helium* — Stop on a final reply without tool calls or an enforced limit. Test exact-limit completion and refusal of an extra call. Log only observable actions and results.
 
 <a id="task-t1-7"></a>
 
 - [ ] **T1.7 · One attempt.** *.1–.2 Helium · .3–.4 Astra Medium · .5 Helium* — Run one attempt before adding batch scheduling.
-  - [ ] **T1.7.1 · Lifecycle.** *Helium* — Use a supplied attempt identity and create an isolated workspace from starter files. Verify cleanup after a setup exception.
-  - [ ] **T1.7.2 · Execution.** *Helium* — Connect the solver, output collection and fresh grader. Verify a scripted pass and wrong answer produce different grades.
+  - [x] **T1.7.1 · Lifecycle.** *Helium* — Use a supplied attempt identity and create an isolated workspace from starter files. Verify cleanup after a setup exception.
+  - [x] **T1.7.2 · Execution.** *Helium* — Connect the solver, output collection and fresh grader. Verify a scripted pass and wrong answer produce different grades.
   - [ ] **T1.7.3 · Classification.** *Astra Medium* — Implement section 3.1 as a pure decision function. Table-test all five outcomes. Include a correct partial file after timeout and three exit-137 cases with different evidence. Unknown termination remains unresolved pending investigation.
   - [ ] **T1.7.4 · Persistence.** *Astra Medium* — Write ordered events and outputs using section 4. Commit `record.json` last. Simulate an interruption and verify incomplete work cannot appear final.
   - [ ] **T1.7.5 · End-to-end check.** *Helium* — Run all five outcomes through fakes. Inspect one saved trace for matching tool IDs, grade evidence and missing secrets. Confirm no containers remain.

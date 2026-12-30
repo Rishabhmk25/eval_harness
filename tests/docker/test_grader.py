@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 import uuid
 from pathlib import Path
 
@@ -112,3 +113,48 @@ def test_broken_reference_blocks_pack(tmp_path: Path) -> None:
     scorer = CodingScorer(root, fresh_grader)
     with pytest.raises(BrokenGrader, match="Reference failed"):
         scorer.score(load_task(root), Submission({}))
+
+
+def test_hanging_submission_yields_submission_timeout_and_removes_grader() -> None:
+    created: list[str] = []
+
+    def tracking_grader() -> ContainerSandbox:
+        sb = _new_sandbox("grader", "grader")
+        orig_start = sb.start
+
+        def tracked_start() -> str:
+            cid = orig_start()
+            created.append(cid)
+            return cid
+
+        sb.start = tracked_start  # type: ignore[method-assign]
+        return sb
+
+    scorer = CodingScorer(TASK_DIR, tracking_grader, timeout_s=1.0)
+    hanging = Submission(
+        files={
+            "solution.py": (
+                "import time\n"
+                "def is_palindrome(s: str) -> bool:\n"
+                "    time.sleep(30)\n"
+                "    return True\n"
+            )
+        }
+    )
+    grade = scorer.score(TASK, hanging)
+    assert grade.correctness is False
+    assert grade.reason == "submission_timeout"
+    assert grade.evidence["timed_out"] is True
+    assert grade.evidence["exit_code"] == 124
+
+    # Both the reference-control grader and the hanging-submission grader must be gone.
+    assert len(created) == 2
+    for cid in created:
+        ps = subprocess.run(
+            ["docker", "ps", "-aq", "--filter", f"id={cid}"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        assert ps.stdout.strip() == "", f"Leaked grader container {cid}"

@@ -1,4 +1,4 @@
-"""Coding scorer: collection (T1.4a), grader assembly (T1.4b), and invocation (T1.4c)."""
+"""Collect coding submissions and verify offline pytest results against trusted controls."""
 
 from collections import Counter
 from collections.abc import Callable
@@ -169,15 +169,21 @@ def verify_report(task: Task, result: CommandResult, report: bytes) -> Grade:
         if root.tag != "testsuites" or len(root) != 1 or root[0].tag != "testsuite":
             raise ValueError("Expected one pytest suite")
         suite = root[0]
+        if any((node.text or "").strip() for node in (root, suite)):
+            raise ValueError("Unexpected suite content")
         ids = []
         counts = {"tests": len(suite), "failures": 0, "errors": 0, "skipped": 0}
         for case in suite:
             if case.tag != "testcase" or not case.get("classname") or not case.get("name"):
                 raise ValueError("Invalid test case")
             ids.append(case.attrib["classname"] + "::" + case.attrib["name"])
+            if (case.text or "").strip() or (case.tail or "").strip():
+                raise ValueError("Unexpected case content")
             if len(case) > 1:
                 raise ValueError("Conflicting test outcomes")
             if len(case):
+                if len(case[0]) or (case[0].tail or "").strip():
+                    raise ValueError("Unexpected nested result")
                 outcome = {"failure": "failures", "error": "errors", "skipped": "skipped"}[
                     case[0].tag
                 ]
@@ -198,6 +204,8 @@ def verify_report(task: Task, result: CommandResult, report: bytes) -> Grade:
 
 def verify_grader(task: Task, grader: ContainerSandbox, result: CommandResult) -> Grade:
     """Read the report while its tmpfs is still mounted."""
+    if result.timed_out:
+        return verify_report(task, result, b"")
     try:
         report = grader.read_grade_report()
     except DockerError as error:

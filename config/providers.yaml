@@ -1,0 +1,11 @@
+providers:
+  nvidia:
+    base_url: "${NVIDIA_BASE_URL}"
+    key_env: NVIDIA_API_KEY
+    rpm: "${NVIDIA_RPM}"
+    timeout_s: 90
+  groq:
+    base_url: "${GROQ_BASE_URL}"
+    key_env: GROQ_API_KEY
+    rpm: "${GROQ_RPM}"
+    timeout_s: 90

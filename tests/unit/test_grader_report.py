@@ -35,6 +35,8 @@ XML = (
         XML.replace(b"/>", b"><failure/></testcase>"),
         XML.replace(b"/>", b"><error/></testcase>"),
         XML.replace(b"/>", b"><failure/><error/></testcase>"),
+        XML.replace(b"/>", b"><failure><error/></failure></testcase>"),
+        XML.replace(b"</testsuite>", b"garbage</testsuite>"),
         b"<!DOCTYPE testsuites>" + XML,
         XML.ljust(MAX_REPORT_BYTES + 1),
     ],

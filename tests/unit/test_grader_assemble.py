@@ -11,10 +11,12 @@ from harness.sandbox import CommandResult, ContainerConfig, ResourceLabels
 from harness.scorers.coding import (
     GRADER_PYTEST_CONFIG,
     GRADER_REPORT_PATH,
+    CodingScorer,
     InvalidSubmission,
     assemble_grader,
     build_grader_command,
     invoke_grader,
+    verify_grader,
 )
 from harness.tasks import load_task
 from harness.types import Submission
@@ -101,3 +103,25 @@ def test_invoke_grader_uses_bounded_run_with_deadline() -> None:
     result = invoke_grader(grader, timeout_s=12.0)
     assert result is expected
     grader.run.assert_called_once_with(build_grader_command(), timeout_s=12.0)
+
+
+def test_verify_grader_skips_report_read_on_timeout() -> None:
+    grader = _fake_grader()
+    timed_out = CommandResult(exit_code=124, stdout="", stderr="", timed_out=True)
+    grade = verify_grader(TASK, grader, timed_out)
+    assert grade.correctness is False
+    assert grade.reason == "submission_timeout"
+    assert grade.evidence["timed_out"] is True
+    grader.read_grade_report.assert_not_called()
+
+
+def test_coding_scorer_tears_down_grader_on_invoke_error() -> None:
+    grader = _fake_grader()
+    grader.__enter__ = Mock(return_value=grader)
+    grader.__exit__ = Mock(return_value=None)
+    grader.run.side_effect = RuntimeError("invoke crashed")
+    scorer = CodingScorer(TASK_DIR, lambda: grader, timeout_s=5.0)
+    scorer._verified = TASK  # type: ignore[assignment]
+    with pytest.raises(RuntimeError, match="invoke crashed"):
+        scorer.score(TASK, Submission(files={"solution.py": "def is_palindrome(s): return True\n"}))
+    grader.__exit__.assert_called_once()
