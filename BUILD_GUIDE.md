@@ -618,7 +618,7 @@ Replay uses the original identity for lookup and writes a separate derived run. 
 
 <a id="task-t1-1a"></a>
 
-- [ ] **T1.1a · Lifecycle.** *Helium* — Use a trusted long-lived PID 1 and separate agent process. Apply ownership labels and bound Docker calls per section 4.3. **Test** exception cleanup and a stalled client call. Keep the module independent of T1.2.
+- [x] **T1.1a · Lifecycle.** *Helium* — Use a trusted long-lived PID 1 and separate agent process. Apply ownership labels and bound Docker calls per section 4.3. **Test** exception cleanup and a stalled client call. Keep the module independent of T1.2.
 
 <a id="task-t1-1b"></a>
 
