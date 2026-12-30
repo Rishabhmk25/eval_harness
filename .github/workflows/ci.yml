@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install locked dependencies
+        run: make setup
+
+      - name: Lint and type-check
+        run: make lint
+
+      - name: Verify host test discovery stays under tests/
+        run: |
+          uv run python -m pytest --collect-only -q > /tmp/collected.txt
+          cat /tmp/collected.txt
+          if grep -E '^(tasks|docker)/' /tmp/collected.txt; then
+            echo "ERROR: non-host tests leaked into default collection" >&2
+            exit 1
+          fi
+
+      - name: Run unit tests (no credentials)
+        run: uv run python -m pytest tests/ -m "not docker"
+
+  docker:
+    name: Docker integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Verify Docker is available
+        run: |
+          docker version
+          docker info --format '{{.ServerVersion}}'
+
+      - name: Install locked dependencies
+        run: make setup
+
+      - name: Build base images
+        run: make images
+
+      - name: Run Docker integration tests
+        run: uv run python -m pytest tests/ -m docker
