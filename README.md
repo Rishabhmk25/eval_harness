@@ -12,13 +12,13 @@ We regraded all 60 saved submissions in fresh Docker containers, then ran both c
 
 ![In 30 trials per configuration, ReAct had 22 passes and 8 correct patches stopped at the call limit in each run. Direct went from 18 to 24 passes as empty replies fell from 12 to 6.](results/output_limit/outcomes.svg)
 
-**Doubling the output limit changed which configuration finished ahead.** Direct went from 18 to 24 passes. Six new successes each needed more than 14,000 completion tokens. On the six remaining empty replies, the provider counted all 16,384 tokens as reasoning. The original run lacked that breakdown, so we cannot assign the same cause to its failures.
+**Direct went from 18 to 24 passes when the output limit doubled.** All six new successes came from two tasks (`atomic_export` and `cache_scope`) that each needed more than 14,000 completion tokens. On the six remaining empty replies (`config_layers` and `stream_records`), the provider counted all 16,384 tokens as reasoning. The original run lacked that breakdown, so we cannot assign the same cause to its failures.
 
-ReAct finished within budget on 22 trials in each run, although all 30 sets of files passed grading. The paired 95% intervals for Direct minus ReAct were **−46.67 to +20.00** and **−10.00 to +30.00** percentage points. Both include zero.
+ReAct finished within budget on 22 trials in each run, although all 30 sets of files passed grading. The paired 95% intervals for Direct minus ReAct were **−46.67 to +20.00** and **−10.00 to +30.00** percentage points. Both include zero. Because default ReAct is not told its call limit, the harness now supports an opt-in `call_budget_notice` flag that reports total and remaining model calls (with a warning before the final call). The [call-budget ablation](experiments/call_budget.md) is planned to test it against default ReAct and has not been run on Cerebras yet.
 
 The primary score requires correct files **and** a finish within budget. Direct gets the editable file and one generation. ReAct can inspect the project and public tests, run commands, and revise its work. Those differences and the small task set limit what the scores tell us about either approach.
 
-[Compare the two runs](BENCHMARKS.md#output-limit-follow-up) · [Inspect 120 trial records](results/output_limit/trials.json) · [Read the scoring rules](docs/design.md)
+[Compare the two runs](BENCHMARKS.md#output-limit-follow-up) · [Inspect 120 trial records](results/output_limit/trials.json) · [Call-budget ablation](experiments/call_budget.md) · [Read the scoring rules](docs/design.md)
 
 ## Quickstart
 
@@ -81,6 +81,7 @@ Planning is offline. Review the resolved tasks and spend ceilings before providi
 ```bash
 uv run harness plan experiments/pilot.yaml
 uv run harness plan experiments/agents.yaml
+uv run harness plan experiments/call_budget.yaml
 ```
 
 > [!WARNING]
@@ -91,7 +92,7 @@ uv run harness doctor --live --experiment experiments/pilot.yaml --max-requests 
 uv run harness run experiments/pilot.yaml
 ```
 
-The probe allows two transmissions and a 4,000-token budget. The [practice pilot](experiments/pilot.yaml) allows 20 transmissions and 60,000 tokens. The [full B1 plan](experiments/agents.yaml) has much higher limits. See [running a new benchmark](BENCHMARKS.md#run-a-new-comparison) and [provider settings](config/providers.yaml) before scaling up.
+The probe allows two transmissions and a 4,000-token budget. The [practice pilot](experiments/pilot.yaml) allows 20 transmissions and 60,000 tokens. The [full B1 plan](experiments/agents.yaml) and the [call-budget ablation](experiments/call_budget.yaml) have much higher limits. For a small Inferway check of `call_budget_notice`, use [call_budget_pilot.yaml](experiments/call_budget_pilot.yaml) with `INFERWAY_BASE_URL` and `INFERWAY_API_KEY`. See [running a new benchmark](BENCHMARKS.md#run-a-new-comparison) and [provider settings](config/providers.yaml) before scaling up.
 
 ## How it works
 
