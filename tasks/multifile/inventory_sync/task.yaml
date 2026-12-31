@@ -1,0 +1,16 @@
+id: inventory_sync
+split: development
+prompt: |
+  Repair inventory replication across updates.py and reconciler.py. State is a dictionary
+  mapping (shop, sku) string tuples to (version, count). A count of None is a deletion marker,
+  distinct from a count of zero. apply_batch(state, events) returns a new state after a possibly
+  single-use stream of (shop, sku, version, count). Versions and non-null counts are nonnegative
+  integers excluding booleans. Validate even stale events. Keep the highest version per key,
+  including deletion markers. Equal versions with equal data are idempotent. Reject conflicting
+  data at any repeated key/version in the input or original state, even when superseded.
+  Raise ValueError on conflicts or invalid numbers. Never mutate the input, including on errors.
+  reconcile(state, events) returns (new_state, changes). Emit one tuple (shop, sku, old, new)
+  per net visible count change in lexicographic (shop, sku) order. Missing and deleted both
+  appear as None. Version-only changes and transient changes must not appear in changes.
+output_files: [updates.py, reconciler.py]
+scorer: pytest

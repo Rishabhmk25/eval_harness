@@ -23,7 +23,7 @@ from harness.budgets import (
     RunCeilingExceeded,
 )
 from harness.cache import decode_reply
-from harness.llm import LLMError, ModelDriftError, ProviderConfig
+from harness.llm import LLMError, ModelDriftError, PermanentLLMError, ProviderConfig
 from harness.proxy.control import listen, rpc
 from harness.ratelimit import DailyQuotaExceeded
 from harness.recovery import docker, own_run, run_lock
@@ -151,6 +151,8 @@ class HostRelay:
         error = response.get("error")
         if error == "ModelDriftError":
             raise ModelDriftError("Unexpected provider model")
+        if error == "PermanentLLMError":
+            raise PermanentLLMError("Provider rejected gateway request")
         if error == "AttemptLimitExceeded":
             raise AttemptLimitExceeded(response["reason"])
         if error == "RunCeilingExceeded":

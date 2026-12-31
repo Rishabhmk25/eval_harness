@@ -271,3 +271,24 @@ def test_deadline_after_admission_releases_unsent_reservation() -> None:
     with pytest.raises(TransientLLMError, match="Deadline expired"):
         client.chat([], [], _CallCtx("c1", 1))
     assert (owner.active_requests, owner.active_tokens) == (0, 0)
+
+
+@pytest.mark.parametrize("reasoning", [None, 0, 7])
+def test_capture_effective_output_limit_and_optional_reasoning_usage(reasoning):
+    def send(body, timeout):
+        assert body["max_tokens"] == 16384
+        usage = {"prompt_tokens": 5, "completion_tokens": 7}
+        if reasoning is not None:
+            usage["completion_tokens_details"] = {"reasoning_tokens": reasoning}
+        return {
+            "choices": [{"message": {"content": None}, "finish_reason": "length"}],
+            "usage": usage,
+            "model": "fixture",
+        }
+
+    client = OpenAICompatibleLLM(model="fixture", transport=send, max_output_tokens=16384)
+    reply = client.chat([], [], _CallCtx("one", 1))
+    assert reply.evidence.output_limit == 16384
+    assert reply.evidence.reasoning_tokens == reasoning
+    assert reply.evidence.finish_reason == "length"
+    assert reply.usage.completion_tokens == 7

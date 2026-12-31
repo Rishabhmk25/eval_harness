@@ -362,6 +362,7 @@ def _normalize_response(
     call_id: str,
     transmission_index: int,
     requested_model: str,
+    output_limit: int | None,
 ) -> tuple[Reply, CallEvidence]:
     choices = raw.get("choices")
     if not isinstance(choices, Sequence) or not choices:
@@ -389,7 +390,13 @@ def _normalize_response(
         ]
 
     usage_raw = raw.get("usage")
+    reasoning_tokens = None
     if isinstance(usage_raw, Mapping):
+        details = usage_raw.get("completion_tokens_details")
+        if isinstance(details, Mapping):
+            count = details.get("reasoning_tokens")
+            if type(count) is int and count >= 0:
+                reasoning_tokens = count
         prompt_tokens = usage_raw.get("prompt_tokens")
         completion_tokens = usage_raw.get("completion_tokens")
         usage_source = "provider"
@@ -407,6 +414,8 @@ def _normalize_response(
         revision=raw.get("revision"),
         fingerprint=raw.get("system_fingerprint"),
         finish_reason=first.get("finish_reason"),
+        output_limit=output_limit,
+        reasoning_tokens=reasoning_tokens,
         response_utc=_utc_now_iso(),
         usage_source=usage_source,
         settlement_status="settled"
@@ -673,6 +682,7 @@ class OpenAICompatibleLLM:
                 call_id=ctx.call_id,
                 transmission_index=tx_index,
                 requested_model=self.model,
+                output_limit=payload.get("max_tokens"),
             )
             self.call_evidence.append(evidence)
             drift = check_model_drift(

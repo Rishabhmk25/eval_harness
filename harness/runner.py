@@ -481,9 +481,9 @@ def run_experiment(
         nonlocal stop_reason
         try:
             execution = execute_trial(trial)
-            if execution.infra_reason == "ModelDriftError":
+            if execution.infra_reason in ("ModelDriftError", "PermanentLLMError"):
                 with lock:
-                    stop_reason = "ModelDriftError"
+                    stop_reason = execution.infra_reason
                     stop_event.set()
             return execution
         except (DailyQuotaExceeded, RunCeilingExceeded) as exc:

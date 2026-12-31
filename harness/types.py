@@ -164,6 +164,8 @@ class CallEvidence:
     usage_source: str | None = None
     reserved_tokens: int | None = None
     settlement_status: str | None = None
+    output_limit: int | None = None
+    reasoning_tokens: int | None = None
 
 
 @dataclass(frozen=True)

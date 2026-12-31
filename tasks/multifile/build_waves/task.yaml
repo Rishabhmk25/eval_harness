@@ -1,0 +1,15 @@
+id: build_waves
+split: development
+prompt: |
+  Repair dependencies.affected(graph, changed) and planner.waves(graph, changed, width).
+  A graph maps build target names to lists of prerequisites. Duplicate edges count once. Inputs
+  must be preserved. changed can be a single-use iterable. Reject unknown prerequisites anywhere
+  in the graph and unknown changed names with ValueError. Return the set containing the changed
+  targets and all their transitive dependents, even in a cycle. Support chains of 2,000 nodes.
+  waves returns a list of nonempty lists rebuilding just that set. Unaffected dependencies are
+  cached. At each wave take at most width ready names in lexicographic order. Completed work
+  unblocks targets only for the next wave. Reject cycles in the affected set with ValueError,
+  ignore unrelated cycles, and reject non-positive or non-int widths including booleans.
+  Keep the two public functions usable independently.
+output_files: [dependencies.py, planner.py]
+scorer: pytest

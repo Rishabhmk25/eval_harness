@@ -1,0 +1,7 @@
+[
+  "hidden.test_invoice_credits::test_exact_remainders_independent_of_order",
+  "hidden.test_invoice_credits::test_reweight_after_each_discount_and_replay",
+  "hidden.test_invoice_credits::test_drop_zero_shares",
+  "hidden.test_invoice_credits::test_reject_late_invalid_credit",
+  "hidden.test_invoice_credits::test_invalid_weights_and_prices"
+]

@@ -115,15 +115,14 @@ def test_quota_stop_drains_active_and_leaves_pending_without_fabricated_outcome(
     assert len(res.pending) == 2
 
 
-def test_identity_mismatch_stops_scheduling():
+@pytest.mark.parametrize("reason", ["ModelDriftError", "PermanentLLMError"])
+def test_nonretryable_provider_error_stops_scheduling(reason):
     from dataclasses import replace
 
     plan = plan_experiment(Path("experiments/smoke.yaml"), concurrency_override=1)
     result = run_experiment(
         plan,
-        lambda t: replace(
-            _make_execution(t, outcome="infra_error"), infra_reason="ModelDriftError"
-        ),
+        lambda t: replace(_make_execution(t, outcome="infra_error"), infra_reason=reason),
         host_capacity=HostCapacity(8192, 4, 8192),
     )
-    assert result.stop_reason == "ModelDriftError" and len(result.pending) == 3
+    assert result.stop_reason == reason and len(result.pending) == 3

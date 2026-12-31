@@ -1,0 +1,6 @@
+[
+  "hidden.test_build_waves::test_reversed_chain_and_one_shot_input",
+  "hidden.test_build_waves::test_ready_queue_is_reordered_between_waves",
+  "hidden.test_build_waves::test_cycles_are_local_to_rebuild",
+  "hidden.test_build_waves::test_bad_inputs"
+]

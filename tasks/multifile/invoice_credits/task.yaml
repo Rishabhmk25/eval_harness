@@ -1,0 +1,18 @@
+id: invoice_credits
+split: development
+prompt: |
+  Repair allocation.distribute and invoice.apply_credits using exact integer cents.
+  distribute(cents, weights) returns a dictionary including all supplied string keys. Allocate
+  nonnegative cents proportionally to a nonempty mapping of positive integer weights by flooring
+  each share and awarding leftover cents to the largest fractional remainders. Resolve ties by
+  lexicographically smaller key. Support arbitrarily large integers.
+  apply_credits(prices, credits) takes a mapping from string line IDs to nonnegative cents and a
+  one-shot stream of (reference, positive_cents, eligible_line_ids). Each eligibility iterable
+  denotes a nonempty set of known IDs. In stream order, distribute each credit proportionally to
+  the CURRENT positive balances within its set. Reject overdraws. Ignore exact replays of a
+  reference (amount and set unchanged) even after balances change, reject conflicts. Return
+  (balances, audit), including zero balances. audit maps each reference to the positive allocated
+  amounts by line ID. Reject invalid inputs with ValueError, including booleans and non-integers
+  for monetary amounts or weights. Preserve input mappings even on late failure.
+output_files: [allocation.py, invoice.py]
+scorer: pytest
