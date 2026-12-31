@@ -1,6 +1,7 @@
 schema_version: 1
 name: pilot
 mode: live
+max_output_tokens: 8192
 split: practice
 tasks: [practice/is_palindrome, practice/normalize_tags]
 arms:

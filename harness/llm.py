@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
-from harness.budgets import AdmissionJournal
+from harness.budgets import AdmissionJournal, AttemptLimitExceeded
 from harness.ratelimit import DailyQuotaExceeded, QuotaError, RateLimiter, TokenReservation
 from harness.types import CallContext, CallEvidence, Reply, Usage
 
@@ -406,9 +406,12 @@ def _normalize_response(
         returned_model=raw.get("model"),
         revision=raw.get("revision"),
         fingerprint=raw.get("system_fingerprint"),
+        finish_reason=first.get("finish_reason"),
         response_utc=_utc_now_iso(),
         usage_source=usage_source,
-        settlement_status="settled",
+        settlement_status="settled"
+        if prompt_tokens is not None and completion_tokens is not None
+        else "unresolved",
     )
     usage = Usage(
         prompt_tokens=int(prompt_tokens) if prompt_tokens is not None else None,
@@ -456,6 +459,9 @@ class OpenAICompatibleLLM:
         self._sleep = sleep
         self._rng = rng
         self._deadline_monotonic = deadline_monotonic
+        self._timeout_reason: str | None = None
+        self.before_send: Callable[[int], None] | None = None
+        self.after_send: Callable[[int, int], None] | None = None
         if account_limiter is not None and (max_output_tokens is None or max_output_tokens <= 0):
             raise ConfigError("Account admission requires a positive output bound")
         if journal and account_limiter is None:
@@ -470,6 +476,19 @@ class OpenAICompatibleLLM:
         self.drift_events: list[DriftCheckResult] = []
         self._last_revision: str | None = None
         self._last_fingerprint: str | None = None
+
+    def _deadline_error(self) -> Exception:
+        if self._timeout_reason:
+            return AttemptLimitExceeded(self._timeout_reason)
+        return TransientLLMError("Deadline expired or wait exceeds deadline")
+
+    def cap_output(self, maximum: int) -> None:
+        self._max_output_tokens = min(maximum, self._max_output_tokens or maximum)
+
+    def set_deadline(self, deadline: float, reason: str) -> None:
+        if self._deadline_monotonic is None or deadline <= self._deadline_monotonic:
+            self._deadline_monotonic = deadline
+            self._timeout_reason = reason
 
     @property
     def uses_provider_transport(self) -> bool:
@@ -559,11 +578,13 @@ class OpenAICompatibleLLM:
         if self._max_output_tokens is not None:
             payload["max_tokens"] = self._max_output_tokens
         # Use the smoke client's estimate, including the tool schemas.
-        estimate = len(json.dumps(payload)) // 4 + 32 if self._account_limiter else 0
+        estimate = len(json.dumps(payload)) // 4 + 32
         last_error: LLMError | None = None
         for tx_index in range(1, self.retry_policy.max_transport_attempts + 1):
             if scope:
                 scope.check_active()
+            if self._journal:
+                self._journal.check_identity()
             reservation = None
             if self._account_limiter is not None:
                 output = self._max_output_tokens or 0
@@ -591,6 +612,8 @@ class OpenAICompatibleLLM:
                 except DailyQuotaExceeded:
                     raise
                 except QuotaError as exc:
+                    if "deadline" in str(exc):
+                        raise self._deadline_error() from exc
                     raise PermanentLLMError(str(exc)) from exc
             remaining = (
                 self._deadline_monotonic - self._clock()
@@ -602,8 +625,13 @@ class OpenAICompatibleLLM:
                 if scope:
                     scope.check_active()
                 if remaining is not None and remaining <= 0:
-                    raise TransientLLMError("Deadline expired before upstream transmission")
-            except (PermissionError, TransientLLMError):
+                    raise self._deadline_error()
+                if self._journal:
+                    self._journal.check_identity()
+                held = estimate + (self._max_output_tokens or 0)
+                if self.before_send:
+                    self.before_send(held)
+            except (PermissionError, AttemptLimitExceeded, LLMError):
                 if self._account_limiter is not None and reservation is not None:
                     self._account_limiter.cancel_before_send(reservation)
                     if self._journal:
@@ -635,7 +663,7 @@ class OpenAICompatibleLLM:
                 if self._deadline_monotonic is not None:
                     left = self._deadline_monotonic - self._clock()
                     if delay >= left:
-                        raise TransientLLMError("Retry backoff exceeds remaining deadline") from exc
+                        raise self._deadline_error() from exc
                 self._sleep(delay)
                 continue
 
@@ -646,13 +674,6 @@ class OpenAICompatibleLLM:
                 transmission_index=tx_index,
                 requested_model=self.model,
             )
-            if self._account_limiter is not None and reservation is not None:
-                prompt = reply.usage.prompt_tokens
-                completion = reply.usage.completion_tokens
-                if prompt is not None and completion is not None:
-                    self._account_limiter.reconcile(reservation, actual_tokens=prompt + completion)
-                    if self._journal:
-                        self._journal.settle(reservation.id, prompt + completion)
             self.call_evidence.append(evidence)
             drift = check_model_drift(
                 self.model,
@@ -662,6 +683,21 @@ class OpenAICompatibleLLM:
                 previous_fingerprint=self._last_fingerprint,
             )
             self.drift_events.append(drift)
+            if drift.status == "model_mismatch" and self._journal:
+                self._journal.pause_identity(attempt_key)
+            if (
+                self.after_send
+                and reply.usage.prompt_tokens is not None
+                and (reply.usage.completion_tokens is not None)
+            ):
+                self.after_send(held, reply.usage.prompt_tokens + reply.usage.completion_tokens)
+            if self._account_limiter is not None and reservation is not None:
+                prompt = reply.usage.prompt_tokens
+                completion = reply.usage.completion_tokens
+                if prompt is not None and completion is not None:
+                    self._account_limiter.reconcile(reservation, actual_tokens=prompt + completion)
+                    if self._journal:
+                        self._journal.settle(reservation.id, prompt + completion)
             if drift.status == "model_mismatch":
                 raise ModelDriftError(drift.message)
             if evidence.revision is not None and self._last_revision is None:

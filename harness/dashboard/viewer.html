@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Agent Eval Harness · B1</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#192a33;--soft:#4c6068;--line:#d5dedc;--mint:#066957;--sand:#f6f7f3}
+body{color:var(--ink);background:var(--sand);font:15px/1.5 system-ui,sans-serif;margin:0}
+main,nav{width:min(1120px,94vw);margin:auto}
+header{background:#142f33;color:white}
+nav,.line,.heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+nav{padding:20px 0}
+nav strong{font-size:17px;letter-spacing:-.4px}
+nav a{color:#bcf3db;text-decoration:none}
+nav a:hover{text-decoration:underline}
+main{padding:34px 0}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,4vw,39px);letter-spacing:-1.4px;line-height:1.18;margin:8px 0}
+h2{font-size:20px;letter-spacing:-.5px}
+h3{font-size:16px}
+p,small{color:var(--soft)}
+small,.tag,code{font:12px/1.5 ui-monospace,monospace}
+.tag{letter-spacing:1.2px;color:var(--mint);font-weight:700}
+.grid{display:grid;grid-template-columns:1.16fr 1fr;gap:18px;margin:22px 0}
+section{background:white;border:1px solid var(--line);padding:22px;border-radius:12px;min-width:0}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);margin:24px 0;gap:14px}
+.metrics div{border-left:3px solid #439a88;padding-left:12px}
+.metrics b{font-size:clamp(22px,3vw,32px);letter-spacing:-1px;display:block;font-variant-numeric:tabular-nums}
+button,select{font:inherit;color:inherit;border:1px solid #c5d1cd;background:white;padding:6px 10px;border-radius:6px;cursor:pointer}
+button:hover,select:hover{border-color:var(--mint)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #2c80aa;outline-offset:3px}
+button[aria-pressed=true]{background:#183f42;color:white}
+.row{display:grid;align-items:center;grid-template-columns:minmax(112px,1.5fr) 1fr 1fr;gap:8px;padding:4px 0}
+.row:first-child{color:var(--soft);text-align:center;font-size:13px;margin-top:14px}
+.row:first-child span:first-child{text-align:left}
+.row code{overflow-wrap:anywhere;font-size:13px}
+.row button{font-weight:600;font-size:14px;line-height:1.3;border-color:transparent;font-variant-numeric:tabular-nums}
+.row button[aria-pressed=true]{outline:2px solid #173d42;outline-offset:1px}
+.row button:hover{border-color:#173d42}
+.s0{background:#f7e6d9;color:#884116}.s1{background:#f8f0de;color:#674716}.s2{background:#cfede3;color:#075e47}.s3{background:#117561;color:white}
+#detail{padding:16px;background:#f3f7f5;border-radius:8px;margin:18px 0}
+#detail p{margin:6px 0;font-size:14px}
+#detail small{display:block;margin-top:10px}
+.heading{margin-bottom:10px}
+.chart{margin-top:18px}
+.chart button{display:block;text-align:left;width:100%;margin-top:8px;font-size:14px}
+.track{height:7px;background:#e2e8e6;margin:6px 0 3px;border-radius:5px;display:block}
+.track i{display:block;height:100%;background:#198373;border-radius:5px}
+button[aria-pressed=true] .track i{background:#5bd1b7}
+#examples{scroll-margin-top:16px}
+#tradeoff{margin:0 0 22px}
+#plot{position:relative;margin:28px 28px 36px 44px;height:168px;border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
+.guide{position:absolute;width:100%;border-top:1px dashed var(--line)}
+.guide small{position:absolute;right:calc(100% + 8px);transform:translateY(-50%)}
+.tick{position:absolute;top:calc(100% + 6px);transform:translateX(-50%)}
+.range{position:absolute;width:3px;background:#17846f;transform:translateX(-50%)}
+.range:before,.range:after{content:"";position:absolute;width:15px;left:-6px;height:2px;background:inherit}
+.range:after{bottom:0}
+.point{position:absolute;padding:0;width:16px;height:16px;border:2px solid white;background:#17846f;border-radius:50%;transform:translate(-50%,50%)}
+.point span{position:absolute;top:50%;left:19px;transform:translateY(-50%);color:var(--ink);white-space:nowrap;font-size:13px;font-weight:600}
+.point[data-arm=react] span{right:19px;left:auto}
+.point:hover,.point[aria-pressed=true]{outline:2px solid var(--ink);background:var(--ink)}
+@media(max-width:660px){.point span{white-space:normal;line-height:1.2;font-size:12px;width:51px}}
+#examples .heading{margin-top:8px}
+#traces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+#traces select{width:100%;font-weight:600;font-size:14px}
+#traces p{font-size:13px;margin:10px 0}
+.event{display:block;padding:10px;border-left:3px solid #ccd9d5;background:#f7f9f8;margin:5px 0;overflow-wrap:anywhere}
+.event.active{border-color:var(--mint);background:#dcf5e9}
+.event small{display:block}
+input{accent-color:var(--mint);flex:1}
+footer{padding:18px 0;color:var(--soft);font-size:13px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}section{padding:15px}.metrics{gap:6px}.metrics div{padding-left:6px}.metrics small{font-size:11px}#traces{gap:8px}.row code{font-size:12px}.event{font-size:13px}.metrics b{font-size:20px}}
+</style></head>
+<body><header><nav><strong>Agent Eval Harness</strong><a href="#examples">Explore synthetic traces ↓</a></nav></header>
+<main>
+<div class="tag">B1 / DEVELOPMENT PILOT</div>
+<h1>Iterative tools vs. direct generation</h1>
+<p>qwen-3.8-27b · 10 coding tasks · 3 repeats per task · 30,000 tokens per trial · 10 calls maximum</p>
+<div class="metrics" id="scores"></div>
+<p id="interval"></p>
+<div class="grid"><section>
+<div class="heading"><h2>Passes by task</h2><select id="filter" aria-label="Filter tasks"><option value="all">All tasks</option><option value="different">Differing scores</option><option value="wrong_answer">Wrong answers</option><option value="limit_exceeded">Limit exceeded</option></select></div>
+<p>Choose a score to see all three repeats.</p>
+<div id="matrix"></div>
+</section>
+<section><div class="tag">TRIAL INSPECTOR</div><div id="detail" aria-live="polite"></div>
+<h2>Efficiency</h2><p>Choose an arm to compare its outcomes on the selected task.</p>
+<div id="charts"></div></section></div>
+<section id="tradeoff">
+<div class="heading"><h2>Pass rate by cost</h2>
+<select id="cost" aria-label="Cost per trial"><option value="tokens">Mean tokens per trial</option><option value="time">Mean active seconds per trial</option></select></div>
+<p>Vertical lines show 95% task bootstrap intervals. Choose a point to inspect that arm.</p>
+<div id="plot"></div>
+<p id="comparison-note"></p>
+</section>
+<section id="examples"><div class="tag">SYNTHETIC EXAMPLES</div>
+<div class="heading"><h2>Compare traces</h2><button id="pair">Show cursor disagreement</button></div>
+<p>These examples illustrate tool use and grading independently of the measured pilot. Move through both traces by event number.</p>
+<div class="line"><label for="step">Event <output id="number"></output></label><input id="step" type="range" min="1" value="1"></div>
+<div id="traces"></div></section>
+<footer>Measured data from b1-a7ee0bc3 · 30 matched pairs · Provider revision unverified · The direct baseline had no iterative tools. All 12 direct failures had empty responses at the output cap. The provider finish reason was not recorded.</footer>
+</main>
+<script id="data" type="application/json">__BUNDLE__</script>
+<script>
+"use strict";
+const {scores,trials,excerpt,examples}=JSON.parse(document.getElementById("data").textContent);
+const byId=id=>document.getElementById(id);
+function add(parent,kind,text,cls){
+  const el=document.createElement(kind);
+  if(cls) el.className=cls;
+  if(text!==undefined) el.textContent=text;
+  parent.append(el);
+  return el;
+}
+const arms=["react","direct"], labels={react:"ReAct",direct:"Direct"};
+const comparison=scores.direct_minus_react;
+for(const [name,value] of [...arms.map(a=>[labels[a]+" pass rate",(scores[a].pass_rate*100).toFixed(1)+"%"]),["Direct − ReAct",comparison.difference_pp.toFixed(2)+" pp"]]){
+  const cell=add(byId("scores"),"div");
+  add(cell,"small",name);add(cell,"b",value);
+}
+byId("interval").textContent="The 95% task bootstrap interval spans "+comparison.interval_pp.map(v=>v.toFixed(2)).join(" to ")+" percentage points. It includes zero, so this pilot does not establish a winner.";
+const tasks=[...new Set(trials.map(r=>r.task))].sort();
+const rows=(task,arm)=>trials.filter(x=>x.task===task && x.arm===arm).sort((a,b)=>a.repeat-b.repeat);
+const count=(task,arm)=>rows(task,arm).filter(x=>x.outcome==="passed").length;
+let task="coding/stable_rank",arm="direct";
+const filter=byId("filter");
+function render(){
+  const visible=tasks.filter(t=>filter.value==="all" || (filter.value==="different" ? count(t,"react")!==count(t,"direct") : trials.some(r=>r.task===t && r.outcome===filter.value)));
+  if(!visible.includes(task))task=visible[0];
+  const matrix=byId("matrix");matrix.replaceChildren();
+  const head=add(matrix,"div",undefined,"row");
+  ["Task","ReAct","Direct"].forEach(s=>add(head,"span",s));
+  for(const t of visible){
+    const row=add(matrix,"div",undefined,"row");
+    add(row,"code",t.split("/")[1]);
+    for(const a of arms){
+      const n=count(t,a),btn=add(row,"button",n+" / 3","s"+n);
+      btn.setAttribute("aria-label",t+" "+labels[a]+" "+n+" of 3 passed");
+      btn.dataset.task=t;btn.dataset.arm=a;
+      btn.onclick=()=>{task=t;arm=a;inspect()};
+    }
+  }
+  inspect();
+}
+function inspect(){
+  document.querySelectorAll("[data-arm]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.arm===arm && (!b.dataset.task||b.dataset.task===task)));
+  const pane=byId("detail");pane.replaceChildren();
+  add(pane,"h3",labels[arm]+" · "+task.split("/")[1]);
+  for(const r of rows(task,arm)){
+    const line=add(pane,"p",undefined,"line");add(line,"span","Repeat "+r.repeat);
+    add(line,"strong",r.outcome.replaceAll("_"," "));
+  }
+  if(task===excerpt.trial.task&&arm===excerpt.trial.arm){
+    add(pane,"small","Reviewed excerpt · repeat "+excerpt.trial.repeat+" · truncated");
+    add(pane,"p",excerpt.events.map(e=>e.kind.replaceAll("_"," ")).join(" → "));
+  }else add(pane,"small","The public bundle has no trace for this selection.");
+}
+filter.onchange=render;
+for(const [metric,values] of [["Tokens per success",[16781.73,6858.83]],["Median active seconds",[7.88,1.54]]]){
+  const chart=add(byId("charts"),"div",undefined,"chart");
+  add(chart,"small",metric+" · release notes");
+  arms.forEach((a,i)=>{
+    const b=add(chart,"button");b.dataset.arm=a;
+    const line=add(b,"span",undefined,"line");add(line,"span",labels[a]);
+    add(line,"strong",values[i].toLocaleString("en-US"));
+    const bar=add(add(b,"span",undefined,"track"),"i");bar.style.width=(100*values[i]/Math.max(...values))+"%";
+    b.onclick=()=>{arm=a;inspect()};
+  });
+}
+// Supplementary measured costs and intervals are from the reviewed pilot notes.
+const costs={tokens:[12306.6,4115.3],time:[7.703,2.583]};
+const intervals=[[46.7,100],[30,90]];
+function plot(){
+  const box=byId("plot"), metric=byId("cost").value, values=costs[metric];
+  const max=metric==="tokens"?16000:10;
+  box.replaceChildren();
+  for(let i=0;i<=4;i++){
+    const guide=add(box,"div",undefined,"guide");guide.style.bottom=i*25+"%";
+    add(guide,"small",i*25+"%");
+    const label=add(box,"small",(i*max/4).toLocaleString("en-US"),"tick");
+    label.style.left=i*25+"%";
+  }
+  arms.forEach((a,i)=>{
+    const [lo,hi]=intervals[i], x=100*values[i]/max+"%", rate=scores[a].pass_rate*100;
+    const range=add(box,"div",undefined,"range");
+    range.style.left=x;range.style.bottom=lo+"%";range.style.height=(hi-lo)+"%";
+    const point=add(box,"button",undefined,"point");
+    point.dataset.arm=a;point.style.left=x;point.style.bottom=rate+"%";
+    add(point,"span",labels[a]+" "+rate.toFixed(1)+"%");
+    point.title=labels[a]+" · "+values[i].toLocaleString("en-US")+" · 95% interval "+lo+"–"+hi+"%";
+    point.setAttribute("aria-label",point.title);
+    point.onclick=()=>{arm=a;inspect();byId("detail").scrollIntoView({block:"center"})};
+  });
+  byId("comparison-note").textContent="ReAct averaged "+values[0].toLocaleString("en-US")+" and Direct averaged "+values[1].toLocaleString("en-US")+(metric==="tokens"?" tokens":" active seconds")+" per trial. Neither arm dominated on both success and cost.";
+}
+byId("cost").onchange=()=>{plot();inspect()};
+plot();
+render();
+const slider=byId("step");
+const panels=[0,1].map(i=>{
+  const column=add(byId("traces"),"div"), choice=add(column,"select");
+  choice.setAttribute("aria-label","Example "+(i+1));
+  examples.forEach(e=>add(choice,"option",e.label));
+  choice.selectedIndex=i;choice.onchange=update;
+  return {choice,body:add(column,"div")};
+});
+function update(){
+  const selected=panels.map(p=>examples[p.choice.selectedIndex]);
+  slider.max=Math.max(...selected.map(e=>e.events.length));
+  byId("number").value=slider.value+" / "+slider.max;
+  selected.forEach((e,i)=>{
+    const body=panels[i].body;body.replaceChildren();
+    add(body,"p",[labels[e.arm],e.task,e.outcome,e.telemetry_status].join(" · "));
+    for(const attempt of e.attempts||[]) add(body,"p","Attempt "+attempt.attempt+" · "+attempt.reason);
+    e.events.forEach(event=>{
+      const line=add(body,"div",undefined,"event"+(event.seq===Number(slider.value)?" active":""));
+      add(line,"small",event.seq+" · "+event.kind);add(line,"span",event.summary);
+    });
+    if(Number(slider.value)>e.events.length) add(body,"small","End of recorded events");
+  });
+}
+slider.oninput=update;
+byId("pair").onclick=()=>{panels.forEach((p,i)=>p.choice.selectedIndex=i);slider.value=1;update()};
+update();
+</script></body></html>

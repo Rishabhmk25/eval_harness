@@ -1,6 +1,7 @@
 schema_version: 1
 name: b1_agents
 mode: live
+max_output_tokens: 8192
 split: development
 tasks:
   - coding/atomic_export

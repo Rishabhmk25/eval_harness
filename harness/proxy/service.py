@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import os
+import time
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from harness.llm import ProviderConfig
+from harness.budgets import AttemptLimitExceeded, RunCeilingExceeded
+from harness.llm import LLMError, ProviderConfig, ScopedCallContext
 from harness.proxy.accounting import gateway_account
 from harness.proxy.control import listen, rpc
 from harness.proxy.server import RequestPolicy, create_gateway_server
+from harness.ratelimit import DailyQuotaExceeded
 from harness.runner import AttemptIdentity
 from harness.types import Limits, RunPolicy
 
@@ -69,7 +73,41 @@ def main() -> None:
                     ttl_s=min(900, limits.hard_timeout_s),
                 )
 
-            with listen(CONTROL / "gateway.sock", dispatch):
+            def relay(msg: dict[str, Any]) -> Any:
+                # Only the trusted runner shares this mount. No HTTP client can set limits.
+                if msg["action"] != "chat":
+                    raise ValueError("Unknown relay operation")
+                identity = AttemptIdentity(**msg["identity"])
+                if identity.run_id != cfg["run_id"]:
+                    raise ValueError("Wrong run")
+                key = identity.attempt_key
+                journal.register(key, Limits(**msg["limits"]))
+                policy.validate(msg["body"])
+                deadline = msg["deadline"]
+                reason = msg["reason"]
+
+                def check() -> None:
+                    if time.monotonic() >= deadline:
+                        raise AttemptLimitExceeded(reason)
+
+                ctx = ScopedCallContext(msg["call_id"], msg["index"], key, check)
+                client = owner.client(policy.sampling, attempt_key=key)
+                client.set_deadline(deadline, reason)
+                try:
+                    reply = client.chat(msg["body"]["messages"], msg["body"]["tools"], ctx)
+                except (
+                    LLMError,
+                    AttemptLimitExceeded,
+                    RunCeilingExceeded,
+                    DailyQuotaExceeded,
+                ) as e:
+                    return {
+                        "error": type(e).__name__,
+                        "reason": str(e) if isinstance(e, AttemptLimitExceeded) else "",
+                    }
+                return {"reply": asdict(reply)}
+
+            with listen(CONTROL / "relay.sock", relay), listen(CONTROL / "gateway.sock", dispatch):
                 server.serve_forever()
 
 

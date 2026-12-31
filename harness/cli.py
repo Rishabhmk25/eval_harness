@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 import uuid
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 
 from harness import __version__
@@ -13,9 +15,19 @@ from harness.analysis.diff import compare
 from harness.analysis.report import render_json, render_markdown, write_report
 from harness.analysis.statistics import load_arm
 from harness.artifacts import ReplayError
-from harness.experiment import replay_attempt, run_plan
-from harness.planner import PlanError, format_plan_summary, plan_experiment
+from harness.experiment import _config_hash, replay_attempt, run_plan
+from harness.llm import LLMError, ProviderConfig, load_provider_config, resolve_provider_api_key
+from harness.planner import (
+    ExperimentManifest,
+    PlanError,
+    format_plan_summary,
+    plan_experiment,
+    restore_plan,
+)
+from harness.proxy.accounting import gateway_account
+from harness.recovery import component, run_lock
 from harness.runner import AttemptIdentity
+from harness.types import RunPolicy
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,6 +71,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_replay = sub.add_parser("replay", help="Replay recorded attempts offline.")
     p_replay.add_argument("run_id")
     p_replay.add_argument("--offline", action="store_true", help="Disable upstream access.")
+    p_replay.add_argument(
+        "--use-local-images",
+        action="store_true",
+        help="Compare with local builds and record the changed image IDs.",
+    )
     p_replay.add_argument("--runs-dir", type=Path, default=Path("runs"))
     p_replay.add_argument("--tasks-root", type=Path, default=Path("tasks"))
     p_replay.add_argument("--derived-run-id", default=None)
@@ -89,6 +106,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_doc.add_argument("--runs-dir", type=Path, default=Path("runs"))
     p_doc.add_argument("--json", action="store_true")
 
+    for command in (p_run, p_resume, p_doc):
+        command.add_argument("--providers-config", type=Path, default=Path("config/providers.yaml"))
     return parser
 
 
@@ -99,6 +118,50 @@ def _parse_arm_selector(selector: str) -> tuple[str, str]:
     if not run_id or not arm_id:
         raise ValueError(f"Invalid selector {selector!r}")
     return run_id, arm_id
+
+
+def _provider(plan: ExperimentManifest, path: Path) -> ProviderConfig | None:
+    if plan.mode != "live":
+        return None
+    arm = plan.arms[0]
+    if any((a.provider, a.model) != (arm.provider, arm.model) for a in plan.arms):
+        raise ValueError("A single provider and model are required")
+    return load_provider_config(path, arm.provider, model=arm.model)
+
+
+def _probe(args: argparse.Namespace) -> dict[str, object]:
+    from harness.doctor import PROBE_MAX_REQUESTS, PROBE_MAX_TOKENS, run_live_probe
+
+    if not args.experiment or not 1 <= args.max_requests <= PROBE_MAX_REQUESTS:
+        raise ValueError("Specify a live --experiment and one or two requests")
+    plan = plan_experiment(args.experiment)
+    provider = _provider(plan, args.providers_config)
+    if not provider:
+        raise ValueError("Probe requires a live plan")
+    resolve_provider_api_key(provider)
+    arm = plan.arms[0]
+    policy = RunPolicy(plan.split, 1, args.max_requests, args.max_requests, PROBE_MAX_TOKENS, 1)
+    directory = args.runs_dir / f"probe-{uuid.uuid4().hex[:12]}"
+    with (
+        run_lock(directory, resume=False),
+        gateway_account(
+            directory,
+            policy,
+            provider,
+            account_alias=provider.name,
+            model=arm.model,
+            max_output_tokens=256,
+        ) as owner,
+    ):
+        client = owner.client(arm.sampling, deadline_monotonic=time.monotonic() + 90)
+        result = run_live_probe(
+            client, requested_model=arm.model, live=True, max_requests=args.max_requests
+        )
+        return {
+            **asdict(result),
+            "requests_sent": len(owner.journal.settled) + len(owner.journal.holds),
+            "unresolved_holds": len(owner.journal.holds),
+        }
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -138,8 +201,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 concurrency_override=args.concurrency,
             )
             run_id = args.run_id or f"{manifest.name}-{uuid.uuid4().hex[:8]}"
+            provider = _provider(manifest, args.providers_config)
             result = run_plan(
                 manifest,
+                provider=provider,
+                account_alias=provider.name if provider else None,
+                max_output_tokens=manifest.metadata.get("max_output_tokens"),
                 runs_dir=args.runs_dir,
                 run_id=run_id,
                 tasks_root=args.tasks_root,
@@ -148,17 +215,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"run_id={run_id} completed={len(result.completed)} pending={len(result.pending)}"
             )
             if result.pending or result.worker_errors or result.stop_reason:
+                print(
+                    "Stopped",
+                    result.stop_reason or "unfinished work",
+                    [type(e).__name__ for _, e in result.worker_errors],
+                )
                 return 1
             return 0
 
         if args.command == "resume":
-            run_dir = args.runs_dir / args.run_id
+            run_dir = args.runs_dir / component(args.run_id)
             manifest_path = run_dir / "manifest.json"
             if not manifest_path.is_file():
                 print(f"Error: manifest not found for run {args.run_id!r}")
                 return 1
+            saved = json.loads(manifest_path.read_text())
+            if saved["run_id"] != args.run_id or _config_hash(saved) != saved["config_hash"]:
+                raise ValueError("Changed configuration or run identity")
+            manifest = restore_plan(saved, args.tasks_root)
+            provider = _provider(manifest, args.providers_config)
             result = run_plan(
-                manifest_path,
+                manifest,
+                provider=provider,
+                account_alias=provider.name if provider else None,
+                max_output_tokens=manifest.metadata.get("max_output_tokens"),
                 runs_dir=args.runs_dir,
                 run_id=args.run_id,
                 tasks_root=args.tasks_root,
@@ -169,6 +249,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"pending={len(result.pending)}"
             )
             if result.pending or result.worker_errors or result.stop_reason:
+                print(
+                    "Stopped",
+                    result.stop_reason or "unfinished work",
+                    [type(e).__name__ for _, e in result.worker_errors],
+                )
                 return 1
             return 0
 
@@ -195,11 +280,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             execution = replay_attempt(
                 source,
                 derived_id,
+                use_local_images=args.use_local_images,
                 runs_dir=args.runs_dir,
                 tasks_root=args.tasks_root,
             )
             outcome = execution.record.outcome if execution.record else "interrupted"
-            print(f"derived_run_id={derived_id} outcome={outcome}")
+            images = "local" if args.use_local_images else "frozen"
+            print(f"derived_run_id={derived_id} outcome={outcome} images={images}")
             return 0
 
         if args.command == "report":
@@ -265,14 +352,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             from harness.doctor import format_doctor_report, run_offline_doctor
 
             report = run_offline_doctor(runs_dir=args.runs_dir)
-            print(format_doctor_report(report, as_json=args.json), end="")
-            if not report.ok:
-                return 1
-            if args.live:
-                print("Live probe requires explicit provider/model execution via run_live_probe.")
-                return 2
-            return 0
+            if not report.ok or not args.live:
+                print(format_doctor_report(report, as_json=args.json), end="")
+                return 0 if report.ok else 1
+            probe = _probe(args)
+            if args.json:
+                print(json.dumps({**report.to_dict(), "probe": probe, "ok": probe["ok"]}, indent=2))
+            else:
+                print(format_doctor_report(report), end="")
+                print("Provider probe", json.dumps(probe))
+            return 0 if probe["ok"] else 1
 
+    except LLMError as exc:
+        print(f"Provider check failed ({type(exc).__name__})")
+        return 1
     except (PlanError, ReplayError, ValueError, FileNotFoundError) as exc:
         print(f"Error: {exc}")
         return 1

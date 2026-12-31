@@ -15,7 +15,17 @@ from harness.planner import PlannedArm
 from harness.ratelimit import RateLimiter, call_with_replay_bypass
 from harness.runner import AttemptIdentity
 from harness.scorers.coding import _read_regular_tree
-from harness.types import LLM, Attempt, CallContext, Event, Grade, Reply, Submission, Usage
+from harness.types import (
+    LLM,
+    Attempt,
+    CallContext,
+    CallEvidence,
+    Event,
+    Grade,
+    Reply,
+    Submission,
+    Usage,
+)
 
 
 def digest(data: object) -> str:
@@ -50,7 +60,7 @@ def decode_reply(data: dict[str, Any]) -> Reply:
     calls = msg.get("tool_calls", [])
     if calls is None:
         calls = []
-    if not isinstance(calls, list) or not isinstance(msg.get("content"), str) and not calls:
+    if not isinstance(calls, list) or ("content" not in msg and not calls):
         raise ValueError("Missing assistant content or tool calls")
     if msg.get("content") is not None and not isinstance(msg["content"], str):
         raise ValueError("Invalid content")
@@ -70,7 +80,8 @@ def decode_reply(data: dict[str, Any]) -> Reply:
     for key, value in asdict(counts).items():
         if value is not None and key != "source" and (type(value) is not int or value < 0):
             raise ValueError("Invalid usage")
-    return Reply(msg, counts)
+    evidence = data.get("evidence")
+    return Reply(msg, counts, CallEvidence(**evidence) if evidence is not None else None)
 
 
 class RecordingLLM:
@@ -86,6 +97,11 @@ class RecordingLLM:
         self.arm = arm
         self.max_output_tokens = max_output_tokens
         self.index = 0
+
+    def set_deadline(self, deadline: float, reason: str) -> None:
+        setter = getattr(self.inner, "set_deadline", None)
+        if setter:
+            setter(deadline, reason)
 
     def chat(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], ctx: CallContext
@@ -111,7 +127,7 @@ class RecordingLLM:
             )
             raise
         data = asdict(reply)
-        envelope = {**request, "reply": data, "reply_digest": digest(data)}
+        envelope = {**request, "response_version": 2, "reply": data, "reply_digest": digest(data)}
         _publish(self.writer.path / "responses" / name, json.dumps(envelope, allow_nan=False))
         return reply
 
@@ -160,6 +176,8 @@ class ReplayLLM:
                 if item["digest"] != expected:
                     raise ReplayError(seq, "request digest mismatch")
                 if folder == "responses":
+                    if item.get("response_version", 1) not in (1, 2):
+                        raise ValueError("Unsupported response version")
                     if item["reply_digest"] != digest(item["reply"]):
                         raise ValueError("reply digest mismatch")
                     reply = decode_reply(item["reply"])
@@ -214,7 +232,13 @@ class ReplayWriter(AttemptWriter):
             elapsed_ms=original.elapsed_ms,
             call_id=call,
         )
-        if self.redactor.event(expected) != original:
+        observed = self.redactor.event(expected)
+        if observed != original:
+            if (
+                original.kind == observed.kind == "tool_result"
+                and original.payload_ref != observed.payload_ref
+            ):
+                raise ReplayError(seq, "tool_result digest mismatch")
             raise ReplayError(seq, f"{original.kind} mismatch (observed {event.kind})")
         self.now = elapsed
         if event.kind == "solve":

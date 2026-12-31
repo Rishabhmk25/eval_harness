@@ -19,3 +19,12 @@ build/
 runs/
 cache/
 analytics/
+
+# Local planning drafts, downloaded reference pages and private review notes
+/BUILD_GUIDE.v2.5.md
+/MODEL_ASSIGNMENTS.v2.5.md
+/egm_context/
+/comprehension_report.md
+/critic_report.md
+/intermediate_zoom_out_report.md
+/zoom_out_report.md

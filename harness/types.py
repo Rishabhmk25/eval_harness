@@ -159,6 +159,7 @@ class CallEvidence:
     returned_model: str | None = None
     revision: str | None = None
     fingerprint: str | None = None
+    finish_reason: str | None = None
     response_utc: str | None = None
     usage_source: str | None = None
     reserved_tokens: int | None = None
@@ -233,6 +234,11 @@ class Event:
     parent_id: str | None = None
     payload_ref: str | None = None
     summary: str = ""
+    argument_hash: str | None = None
+    exit_code: int | None = None
+    invalid: bool | None = None
+    edited: bool | None = None
+    tokens: int | None = None
 
 
 class Sandbox(Protocol):

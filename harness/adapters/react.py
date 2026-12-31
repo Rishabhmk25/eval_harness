@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from harness.budgets import AttemptLimitExceeded
+from harness.events import argument_digest
+from harness.experiments_m7 import LoopReminderController
+from harness.sandbox import DockerError
 from harness.types import AgentResult, Event, PublicTask, TrialContext, Usage
 
 REACT_TOOLS: tuple[dict[str, Any], ...] = (
@@ -137,9 +142,10 @@ def _dispatch_tool(
             if isinstance(timeout_raw, bool) or not isinstance(timeout_raw, (int, float)):
                 return "error: run_command 'timeout_s' must be a positive number", True
             timeout_s = float(timeout_raw)
-            if timeout_s <= 0:
+            if not math.isfinite(timeout_s) or timeout_s <= 0:
                 return "error: run_command 'timeout_s' must be positive", True
-            res = ctx.sandbox.run(argv, timeout_s)
+            remaining = getattr(ctx, "remaining", None)
+            res = ctx.sandbox.run(argv, min(timeout_s, remaining()) if remaining else timeout_s)
             return json.dumps(
                 {
                     "exit_code": res.exit_code,
@@ -152,6 +158,8 @@ def _dispatch_tool(
             ), False
 
         return f"error: unknown tool {name!r}", True
+    except AttemptLimitExceeded:
+        raise
     except Exception as exc:  # Tool errors are returned to the model for recovery.
         return f"error: {type(exc).__name__}: {exc}", True
 
@@ -163,11 +171,15 @@ class ReActAdapter:
         self,
         config: ReActConfig | None = None,
         *,
+        loop_reminder: bool = False,
+        detailed: bool = True,
         attempt_key: str = "local",
         clock: Callable[[], float] = time.monotonic,
         on_event: Callable[[Event], None] | None = None,
     ) -> None:
         self.config = config or ReActConfig()
+        self.loop_reminder = loop_reminder
+        self.detailed = detailed
         self.attempt_key = attempt_key
         self._clock = clock
         self._on_event = on_event
@@ -205,9 +217,45 @@ class ReActAdapter:
         written: dict[str, str] = {}
         last_answer: str | None = None
         stop_reason = "max_model_calls"
+        reminder = LoopReminderController(enabled=self.loop_reminder)
+        hashes = getattr(ctx, "output_hashes", {})
+
+        def changed(name: str, args: Any, error: bool) -> bool:
+            if not self.detailed or error:
+                return False
+            if name == "write_file":
+                path = args["path"]
+                if path not in task.output_files:
+                    return False
+                new = hashlib.sha256(args["text"].encode()).hexdigest()
+                old = hashes.get(path)
+                hashes[path] = new
+                return bool(old != new)
+            if name != "run_command":
+                return False
+            edited = False
+            for path in task.output_files:
+                try:
+                    current: str | None = hashlib.sha256(
+                        ctx.sandbox.read_file(path).encode()
+                    ).hexdigest()
+                except (FileNotFoundError, KeyError, UnicodeError):
+                    current = None
+                except DockerError as exc:
+                    if exc.returncode != 65:
+                        raise
+                    current = None
+                edited |= hashes.get(path) != current
+                hashes[path] = current
+            return edited
 
         def emit(
-            kind: str, summary: str, *, call_id: str | None = None, payload_ref: str | None = None
+            kind: str,
+            summary: str,
+            *,
+            call_id: str | None = None,
+            payload_ref: str | None = None,
+            **details: Any,
         ) -> None:
             nonlocal seq
             if self._on_event is None and emit_event is None:
@@ -223,13 +271,17 @@ class ReActAdapter:
                 call_id=call_id,
                 summary=summary,
                 payload_ref=payload_ref,
+                **(details if self.detailed else {}),
             )
             if emit_event:
                 emit_event(event)
             if self._on_event:
                 self._on_event(event)
 
+        remaining = getattr(ctx, "remaining", None)
         while model_calls < max_calls:
+            if remaining:
+                remaining()
             if (
                 max_tokens is not None
                 and prompt_tokens is not None
@@ -259,17 +311,27 @@ class ReActAdapter:
                 last_answer = content
 
             requested_tools = assistant_msg.get("tool_calls") or []
+            usage = reply.usage
+            tokens = (
+                usage.prompt_tokens + usage.completion_tokens
+                if usage.prompt_tokens is not None and usage.completion_tokens is not None
+                else None
+            )
             emit(
                 "model_response",
                 f"Response #{model_calls} ({len(requested_tools)} tool calls)",
                 call_id=call_id,
+                tokens=tokens,
             )
 
             if not requested_tools:
                 stop_reason = "final_answer"
                 break
 
+            notice = None
             for tc in requested_tools:
+                if remaining:
+                    remaining()
                 tool_calls_count += 1
                 tc_id = str(tc.get("id", f"missing-id-{tool_calls_count}"))
                 fn = tc.get("function") if isinstance(tc, dict) else None
@@ -284,11 +346,37 @@ class ReActAdapter:
                     default_timeout_s=self.config.default_command_timeout_s,
                     written=written,
                 )
+                try:
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                except ValueError:
+                    args = raw_args
+                edited = changed(name, args, is_error)
+                result_hash = hashlib.sha256(result_text.encode()).hexdigest()
+                exit_code = None
+                if name == "run_command" and not is_error:
+                    exit_code = json.loads(result_text)["exit_code"]
+                invalid = is_error and (
+                    result_text.startswith(("error: malformed", "error: unknown", "error: tool"))
+                    or " requires " in result_text
+                    or "invalid call" in result_text
+                    or "timeout_s must" in result_text
+                )
+                trigger = reminder.observe(
+                    tool_name=name,
+                    arguments=args,
+                    result_digest=result_hash,
+                    workspace_changed=edited,
+                )
+                notice = notice or trigger
                 emit(
                     "tool_result",
                     f"{name or 'unknown'} ({'error' if is_error else 'ok'})",
                     call_id=tc_id,
-                    payload_ref=hashlib.sha256(result_text.encode()).hexdigest(),
+                    payload_ref=result_hash,
+                    argument_hash=argument_digest(args),
+                    exit_code=exit_code,
+                    invalid=invalid,
+                    edited=edited,
                 )
                 messages.append(
                     {
@@ -299,6 +387,9 @@ class ReActAdapter:
                     }
                 )
 
+            if notice and model_calls < max_calls:
+                messages.append({"role": "user", "content": notice})
+                emit("loop_reminder", notice)
             if model_calls >= max_calls:
                 stop_reason = "max_model_calls"
                 emit("limit_reached", "Model call limit reached after tool turn")

@@ -146,3 +146,33 @@ def test_groq_smoke_persists_before_transport(
         "holds": {},
         "settled": {sent[0]: 6},
     }
+
+
+def test_retry_charges_count_toward_total_smoke_limit():
+    from harness.llm import OpenAICompatibleLLM, TransientLLMError
+    from harness.ratelimit import RateLimiter
+
+    ok = {
+        "model": "test",
+        "choices": [{"message": {"content": "done"}}],
+        "usage": {"prompt_tokens": 5, "completion_tokens": 6},
+    }
+    send = Mock(side_effect=[TransientLLMError("lost")] * 3 + [ok, ok])
+    limiter = SmokeBudgetLimiter()
+    account = RateLimiter(rpm=20)
+    guard = SmokeGuardedLLM(
+        OpenAICompatibleLLM(
+            model="test",
+            transport=send,
+            sleep=lambda _: None,
+            max_output_tokens=1024,
+            account_limiter=account,
+        ),
+        limiter,
+    )
+    guard.chat([], [], _CallCtx())
+    assert limiter.transmissions == 4 and limiter.spent_tokens == 11
+    assert limiter.reserved_tokens > 3 * 1024
+    with pytest.raises(SmokeLimitExceeded, match="Transmission"):
+        guard.chat([], [], _CallCtx())
+    assert send.call_count == account.active_requests == 4

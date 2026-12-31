@@ -27,25 +27,28 @@ def build_overview(bundle: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def render_app(bundle_path: Path = Path("fixtures/demo/bundle.json")) -> None:
-    """Render the Streamlit read-only viewer when Streamlit is installed."""
-    import streamlit as st  # type: ignore[import-not-found]
+def render_app(
+    bundle_path: Path = Path("fixtures/demo/bundle.json"),
+    output: Path = Path("analytics/demo.html"),
+) -> Path:
+    """Produce a portable, read-only page from the reviewed results and synthetic examples."""
+    from scripts.verify_results import DEFAULT_BUNDLE, verify_bundle
 
-    bundle = load_bundle(bundle_path)
-    overview = build_overview(bundle)
-    st.set_page_config(page_title="Agent Eval Harness · Offline Viewer", layout="wide")
-    st.title("Agent Eval Harness · Offline Viewer")
-    if overview["synthetic"]:
-        st.warning("Synthetic demo bundle — no live provider data or credentials.")
-    st.json(overview)
-
-    st.subheader("Example traces")
-    for example in bundle.get("examples", []):
-        with st.expander(f"{example['label']} ({example['outcome']})"):
-            if example.get("telemetry_status") != "complete":
-                st.info(f"Telemetry status: {example.get('telemetry_status', 'unavailable')}")
-            st.json(example)
+    demo = load_bundle(bundle_path)
+    if demo.get("synthetic") is not True:
+        raise ValueError("Expected synthetic examples")
+    data = {
+        "scores": verify_bundle(),
+        "trials": json.loads((DEFAULT_BUNDLE / "trials.json").read_text()),
+        "excerpt": load_bundle(DEFAULT_BUNDLE / "trace.json"),
+        "examples": demo["examples"],
+    }
+    encoded = json.dumps(data, allow_nan=False).replace("<", "\\u003c")
+    template = Path(__file__).with_name("viewer.html").read_text()
+    output.parent.mkdir(exist_ok=True, parents=True)
+    output.write_text(template.replace("__BUNDLE__", encoded), encoding="utf-8")
+    return output
 
 
 if __name__ == "__main__":
-    render_app()
+    print("Open", render_app().resolve())

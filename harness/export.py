@@ -4,10 +4,13 @@ import hashlib
 import json
 import re
 import tempfile
+import zipfile
 from pathlib import Path
 
 from harness.analysis.diff import compare
 from harness.analysis.statistics import load_arm, summarize
+from harness.budgets import AdmissionJournal
+from harness.cache import digest
 from harness.events import read_trace
 from harness.experiment import _config_hash
 from harness.planner import plan_experiment
@@ -23,6 +26,7 @@ KINDS = VALID_OUTCOMES | {
     "model_response",
     "tool_result",
     "limit_reached",
+    "loop_reminder",
     "collect",
     "grade",
     "interrupted",
@@ -35,7 +39,8 @@ def prepare(directory: Path, *, publish: bool = False) -> Path:
         raise ValueError("Invalid run directory")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", directory.name):
         raise ValueError("Invalid run ID")
-    plan = plan_experiment(Path("experiments/agents.yaml")).to_dict()
+    manifest = plan_experiment(Path("experiments/agents.yaml"))
+    plan = manifest.to_dict()
     saved = json.loads((directory / "manifest.json").read_text())
     if (
         saved["run_id"] != directory.name
@@ -112,10 +117,46 @@ def prepare(directory: Path, *, publish: bool = False) -> Path:
     if publish:
         if destination.parent.is_symlink() or destination.parent.parent.is_symlink():
             raise ValueError("Invalid results directory")
-        if not saved["metadata"].get("provider") or not saved["metadata"].get("images"):
-            raise ValueError("Missing provider or image provenance")
-        if not (directory / "admission.jsonl").is_file():
-            raise ValueError("Missing live admission journal")
+        meta = saved["metadata"]
+        if (
+            meta.get("provider", {}).get("name") != manifest.arms[0].provider
+            or meta.get("max_output_tokens") != manifest.metadata["max_output_tokens"]
+            or meta.get("loop_reminder_arms")
+        ):
+            raise ValueError("Unexpected live settings")
+        names = ["react", "direct", "grader_image"]
+        if meta.get("trace_version", 1) >= 2:
+            names.append("gateway_image")
+            with zipfile.ZipFile(directory / "source.zip") as archive:
+                files = {
+                    name: hashlib.sha256(archive.read(name)).hexdigest()
+                    for name in archive.namelist()
+                }
+                if len(files) != len(archive.namelist()) or digest(files) != meta.get("source"):
+                    raise ValueError("Changed source snapshot")
+        if (
+            any(
+                not re.fullmatch(r"sha256:[a-f0-9]{64}", meta["images"].get(name, ""))
+                for name in names
+            )
+            or meta["images"]["react"] != meta["images"]["direct"]
+        ):
+            raise ValueError("Missing or inconsistent image provenance")
+        journal = AdmissionJournal(directory, manifest.policy, resume=True)
+        if (
+            journal.holds
+            or not journal.settled
+            or journal.identity_mismatch
+            or len(journal.settled) > manifest.policy.max_upstream_requests
+            or sum(journal.settled.values()) > manifest.policy.max_total_tokens
+        ):
+            raise ValueError("Incomplete or inconsistent admission journal")
+        expected_keys = {
+            f"{directory.name}/{t.arm_id}/{t.task_key}/{t.repeat}/attempt-1"
+            for t in manifest.trials
+        }
+        if {journal.attempts[tx] for tx in journal.settled} != expected_keys:
+            raise ValueError("Unexpected journal trial identities")
         if target.is_symlink() or not target.is_dir():
             raise ValueError("Prepare a private review first")
         destination.parent.mkdir(parents=True, exist_ok=True)

@@ -6,6 +6,10 @@
 
 Build a single-operator harness on one Fedora workstation. The first release compares two agents on one fixed model. A reader should be able to reproduce the paired scores from reviewed records and inspect a disagreement without a provider key. Recovery analysis comes later at M6.
 
+**Implementation status** — This is the design and milestone checklist. The [README](README.md) documents the current commands and the [pilot notes](RELEASE_NOTES.md) describe measured results. Built-in adapters run on the host with Docker workspaces and fresh graders. Live experiments use a Docker gateway tested with simulated provider replies. The external CLI package, in-container ReAct parity and verification against an exact release tag remain open. Historical B1 used in-process accounting. All 12 Direct failures had no generated edit at the output ceiling.
+
+**Verification after review** — `make images` and `uv run python -m pytest -q tests` passed with scripted replies and a simulated provider (319 tests including 46 Docker tests). Both control rounds passed across 20 coding and two practice tasks. All 15 tool scenarios passed. A clean export passed `make setup lint demo verify-results` with a local package cache and no credentials. See the [reproduction notes](RELEASE_NOTES.md#reproduction-and-status) for six archived tool-result divergences.
+
 This guide specifies intended behavior. Examples are synthetic. Populate the [results table](#64-readme-result-template) only from measured runs.
 
 [Start here](#0-start-here) · [Architecture](#1-architecture) · [Contracts](#2-contracts) · [Scoring](#3-scoring-and-accounting) · [Reproducibility](#4-reproducibility) · [Build order](#5-build-order) · [Experiments](#6-experiment-plan) · [Release](#7-release-checklist)
@@ -76,7 +80,7 @@ Building the evaluation infrastructure is part of the portfolio objective. Demon
 
 - Use Python 3.12, uv and Docker on Fedora with SELinux enabled. Give each agent and grader a separate size-bounded tmpfs workspace. Use `docker exec` while the container is running. Use tar for trusted input and the bounded transfer helper introduced in T1.1c for collecting files. Keep the host project outside the container.
 - From the repository root, use `python -m harness.sandbox` for a sandbox self-check once implemented. Avoid running the file by path or adding the package directory itself to `PYTHONPATH`. Either can make `harness/types.py` shadow the standard library. [Python module search path](https://docs.python.org/3.12/library/sys_path_init.html)
-- Start with an OpenAI-compatible client, PyYAML, pytest and the standard library. Add FastAPI and Uvicorn at M4, then Streamlit and Plotly at M8. Install DuckDB only if T8.1 is justified. Lock resolved versions. Give each external agent its own pinned image.
+- Start with an OpenAI-compatible client, PyYAML, pytest and the standard library. The gateway uses the standard library HTTP server. The viewer generates self-contained HTML. Install DuckDB only if T8.1 is justified. Lock resolved versions. Give each external agent its own pinned image.
 - Use NVIDIA for the first live study. The Groq example is optional. Treat model names, account quotas and supported parameters as configuration. Resolve them before a live run. Never silently substitute a model.
 - Run all generated commands in Docker from the first milestone. **Third-party agents always run inside Docker, after the gateway is tested.** Never grant agents or the gateway access to the Docker socket.
 
@@ -218,7 +222,7 @@ harness/
 │   ├── traces.py                # T6.1 · tool use, loops and recovery
 │   └── index.py                 # T8.1 · optional DuckDB import
 ├── dashboard/
-│   └── app.py                   # T8.2 · read-only Streamlit viewer
+│   └── app.py                   # T8.2 · read-only HTML viewer
 └── export.py                    # T9.1 · reviewed export fields
 ```
 
@@ -903,10 +907,10 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t4-4"></a>
 
-- [x] **T4.4 · Preflight.** *Helium* — Build `harness doctor` and connect the gateway pilot in section 2.5.
+- [ ] **T4.4 · Preflight.** *Helium* — Build `harness doctor` and connect the gateway pilot in section 2.5.
   - [x] **T4.4.1 · Offline doctor.** *Helium* — Inspect isolation, effective resource limits, SELinux, images, disk headroom and stale resources. Follow section 4.3 and report uncertain ownership without deletion. Verify the offline command makes zero provider calls.
   - [x] **T4.4.2 · Live probe.** *Helium* — Require `--live` for a probe. Check identity, tool format, usage, output caps and configured quotas. Use stubs to test missing capabilities, an identity mismatch and separate two-request and 4,000-token ceilings.
-  - [x] **T4.4.3 · Pilot.** *Helium* — Prepare `experiments/pilot.yaml` with two practice trials, one worker and one attempt each. Check 20 transmissions and 60,000 provider tokens as pilot ceilings. Route the built-in host adapter via a scoped gateway client for this pilot. Keep the M1 smoke result separate.
+  - [ ] **T4.4.3 · Pilot.** *Helium* — Prepare `experiments/pilot.yaml` with two practice trials, one worker and one attempt each. Check 20 transmissions and 60,000 provider tokens as pilot ceilings. Route the built-in host adapter via a scoped gateway client for this pilot. Keep the M1 smoke result separate. The updated route passed both practice trials with a stub upstream. Live verification remains open.
 
 **Isolation boundary.** Docker internal networks can still reach appropriately configured host services. Docker also leaves CPU and memory unrestricted by default. Verify the effective settings on the intended worker. Keep control of the daemon with trusted code. [Docker networking](https://docs.docker.com/reference/cli/docker/network/create/) · [Resource constraints](https://docs.docker.com/engine/containers/resource_constraints/) · [Daemon security](https://docs.docker.com/engine/security/)
 
@@ -922,15 +926,15 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t5-2"></a>
 
-- [x] **T5.2 · Containerize ReAct.** *Helium* — Move ReAct into the same adapter path.
-  - [x] **T5.2.1 · Container parity.** *Helium* — Run the same adapter and scripted fixtures with host and container launch wiring. Compare output digests, logical usage and grades. Verify the container has no provider key or host Docker control.
-  - [x] **T5.2.2 · Direct baseline.** *Helium* — Provide the same task and starter context to one model call without iterative tools. Verify only one call occurs and label its different capabilities.
+- [ ] **T5.2 · Containerize ReAct.** *Helium* — Move ReAct into the same adapter path.
+  - [ ] **T5.2.1 · Container parity.** *Helium* — Run the same adapter and scripted fixtures with host and container launch wiring. Compare output digests, logical usage and grades. Verify the container has no provider key or host Docker control.
+  - [x] **T5.2.2 · Direct baseline.** *Helium* — Provide the task and editable starter files to one model call. Disclose ReAct access to additional files and tests. Verify only one call occurs and label its different capabilities.
 
 <a id="task-t5-3"></a>
 
 - [ ] **T5.3 · External adapters.** *Helium* — Integrate one external agent before adding any optional second adapter.
-  - [x] **T5.3.1 · Compatibility.** *Helium* — Start with [mini-swe-agent](https://mini-swe-agent.com/latest/), a coding agent. Check release-specific non-interactive launch, provider override, retries, telemetry, streaming and local execution. Pin a working version or record the blocker.
-  - [x] **T5.3.2 · Integration.** *Helium* — Route the adapter through the gateway. Verify with fixtures that direct provider access and fallback inference paths are disabled.
+  - [x] **T5.3.1 · Compatibility.** *Helium* — Start with [mini-swe-agent](https://mini-swe-agent.com/latest/), a coding agent. Pin a working version or record the blocker. The image is a scaffold and the external package has no verified launch configuration.
+  - [ ] **T5.3.2 · Integration.** *Helium* — Route the adapter through the gateway. Verify with fixtures that direct provider access and fallback inference paths are disabled.
   - [ ] **T5.3.3 · Practice checks.** *Helium* — Run both practice tasks. Verify gateway usage and file outputs. Optionally adapt [smolagents](https://huggingface.co/docs/smolagents/en/index), a Python agent library, through its own pinned non-interactive wrapper.
 
 <a id="task-t5-4"></a>
@@ -996,17 +1000,17 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t7-2"></a>
 
-- [x] **T7.2 · One ablation.** *Helium* — Compare a loop reminder with an unchanged ReAct baseline.
+- [x] **T7.2 · One ablation.** *Helium* — The scripted practice run in `experiments/reminder.yaml` exercises detection, usage and reporting. A measured live effect remains unknown.
   - [x] **T7.2.1 · Detection.** *Helium* — Recognize three identical tool requests with no new result or workspace change. Test that an edit resets the count.
   - [x] **T7.2.2 · Intervention.** *Helium* — Inject one concise reminder to change strategy. Charge all additional tokens and log the trigger. Verify at most one reminder per trial and none in the baseline.
 
 <a id="task-t7-3"></a>
 
-- [x] **T7.3 · Extend selectively.** *Helium* — Try planning, reflection or context compression one at a time. Freeze changes on practice data. Reserve a new held-out pack if earlier results influenced design. **Test** a manifest comparison lists every changed variable.
+- [ ] **T7.3 · Extend selectively.** *Helium* — Try planning, reflection or context compression one at a time. Freeze changes on practice data. Reserve a new held-out pack if earlier results influenced design. **Test** a manifest comparison lists every changed variable.
 
 <a id="task-t7-4"></a>
 
-- [x] **T7.4 · Trade-offs.** *Helium* — Plot success against actual token use and active time. Mark an arm as dominated if another achieves at least its success rate at equal or lower cost and strictly improves one dimension. Label this as a descriptive comparison and show uncertainty.
+- [x] **T7.4 · Trade-offs.** *Helium* — Reports include descriptive mean costs and dominance. The offline viewer plots B1 success against actual token use and active time. Mark an arm as dominated if another achieves at least its success rate at equal or lower cost and strictly improves one dimension. Label this as a descriptive comparison and show uncertainty.
 
 ### M8 — Offline dashboard
 
@@ -1019,10 +1023,10 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t8-2"></a>
 
-- [x] **T8.2 · Viewer.** *Helium* — Use Streamlit and Plotly with a local read-only bundle and the same analysis functions as the CLI. The default viewer must run without DuckDB.
+- [x] **T8.2 · Viewer.** *Helium* — Build a portable HTML viewer with verified public scores and separate synthetic traces. The default viewer must run without DuckDB.
   - [x] **T8.2.1 · Overview.** *Helium* — Show the pass-rate difference, interval, coverage and budget. Verify values match the summary.
-  - [x] **T8.2.2 · Navigation.** *Helium* — Link the task heatmap, efficiency plot and failure breakdown. Select an arm and verify the correct attempt opens.
-  - [x] **T8.2.3 · Trace comparison.** *Helium* — Synchronize two timelines showing tool results, edits, usage and grade evidence. Verify truncated or missing telemetry is labeled.
+  - [x] **T8.2.2 · Navigation.** *Helium* — Link the task heatmap, efficiency plot and failure breakdown. Select an arm and verify that each public repeat and outcome is visible.
+  - [x] **T8.2.3 · Trace comparison.** *Helium* — Synchronize two synthetic timelines by event number to show tool results, edits, usage and grade evidence. Verify truncated or missing telemetry is labeled.
 
 <a id="task-t8-3"></a>
 
@@ -1042,14 +1046,14 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 <a id="task-t9-2"></a>
 
 - [x] **T9.2 · Verify.** *Helium* — Make report regeneration independently testable.
-  - [x] **T9.2.1 · Rebuild.** *Helium* — Implement `make verify-results` and compare trial IDs, selected attempts, denominators, estimates and intervals against the published table.
+  - [x] **T9.2.1 · Rebuild.** *Helium* — Implement `make verify-results` and compare the exact trial schedule, allowed outcomes, coverage, estimates and intervals with the published table. Validate the card and sanitized trace. Attempt selection requires the private archive.
   - [x] **T9.2.2 · Negative control.** *Helium* — Alter a temporary copy of one record. Confirm verification detects the change and an untouched copy still passes.
 
 <a id="task-t9-3"></a>
 
-- [x] **T9.3 · Release.** *Helium* — Complete the section 7 publication checklist.
-  - [x] **T9.3.1 · Clean checkout.** *Helium* — Run the documented demo and report rebuild with no credentials. Verify all links and commands.
-  - [x] **T9.3.2 · Release notes.** *Helium* — Walk through one unexpected result and its limits. Verify the code and pack revisions match the release tag before publishing.
+- [ ] **T9.3 · Release.** *Helium* — Complete the section 7 publication checklist.
+  - [ ] **T9.3.1 · Clean checkout.** *Helium* — Run the documented demo and report rebuild with no credentials. Verify all links and commands.
+  - [ ] **T9.3.2 · Release notes.** *Helium* — Walk through one unexpected result and its limits. Verify the code and pack revisions match the release tag before publishing.
 
 ## 6. Experiment plan
 
@@ -1188,14 +1192,14 @@ uv run harness run experiments/smoke.yaml
 
 ### Publication checklist
 
-- [ ] README opens with the research question, one measured finding and one chart with uncertainty.
+- [x] README opens with the research question, one measured finding and one chart with uncertainty.
 - [ ] Include the architecture diagram, a short demo recording and a link to a divergent trace.
-- [ ] Document prerequisites, exact commands, version pins and separate offline and live instructions.
-- [ ] Show how to add a file-defined task, an adapter and a scorer.
+- [x] Document prerequisites, exact commands, version pins and separate offline and live instructions.
+- [x] Show how to add a file-defined task, an adapter and a scorer.
 - [ ] Publish experiment cards, task provenance, reviewed records, report and reproduction commands. State whether the bundle supports report regeneration, model-call replay or both.
-- [ ] Describe grading limits, host isolation assumptions, model drift, possible public-task exposure, missing data and sample size.
-- [ ] Confirm the demo and report rebuild work on a fresh checkout with no provider credentials.
-- [ ] Keep résumé claims tied to artifacts. Count independent tasks, trials and upstream calls separately. Report an improvement only if supported by the measured comparison.
+- [x] Describe grading limits, host isolation assumptions, model drift, possible public-task exposure, missing data and sample size.
+- [x] Confirm the demo and report rebuild work on a fresh checkout with no provider credentials.
+- [x] Keep résumé claims tied to artifacts. Count independent tasks, trials and upstream calls separately. Report an improvement only if supported by the measured comparison.
 
 **Résumé template after verification**
 

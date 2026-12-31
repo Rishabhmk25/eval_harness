@@ -155,3 +155,34 @@ def test_scoped_cancellation_preserves_only_transmitted_holds(tmp_path, after_se
     restored = AdmissionJournal(tmp_path, POLICY, resume=True)
     assert len(restored.holds) == len(restored.logical_calls) == int(after_send)
     assert len(restored.cancelled) == int(not after_send)
+
+
+def test_model_drift_blocks_new_requests_after_restart(tmp_path):
+    from harness.llm import ModelDriftError
+
+    transport = Mock(return_value={**OK, "model": "wrong"})
+    with account(tmp_path, transport) as owner:
+        with pytest.raises(ModelDriftError):
+            chat(owner)
+        with pytest.raises(ModelDriftError):
+            chat(owner, "other")
+    transport.assert_called_once()
+    recovered = AdmissionJournal(tmp_path, POLICY, resume=True)
+    assert recovered.ceiling() == "ModelDriftError" and recovered.identity_mismatch == "a"
+
+
+def test_identity_pause_survives_simultaneous_token_overrun(tmp_path):
+    transport = Mock(
+        return_value={
+            **OK,
+            "model": "wrong",
+            "usage": {"prompt_tokens": 12, "completion_tokens": 99},
+        }
+    )
+    with account(tmp_path, transport) as owner:
+        owner.journal.register("a", LIMITS)
+        with pytest.raises(AttemptLimitExceeded, match="max_tokens"):
+            chat(owner)
+    recovered = AdmissionJournal(tmp_path, POLICY, resume=True)
+    assert recovered.ceiling() == "ModelDriftError"
+    assert sum(recovered.settled.values()) == 111

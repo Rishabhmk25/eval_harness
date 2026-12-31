@@ -10,15 +10,22 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 from harness.artifacts import AttemptWriter, _publish
-from harness.budgets import AdmissionJournal, RecoveryError
-from harness.llm import ProviderConfig
+from harness.budgets import (
+    AdmissionJournal,
+    AttemptLimitExceeded,
+    RecoveryError,
+    RunCeilingExceeded,
+)
+from harness.cache import decode_reply
+from harness.llm import LLMError, ModelDriftError, ProviderConfig
 from harness.proxy.control import listen, rpc
+from harness.ratelimit import DailyQuotaExceeded
 from harness.recovery import docker, own_run, run_lock
 from harness.runner import AttemptIdentity
 from harness.sandbox import (
@@ -30,7 +37,7 @@ from harness.sandbox import (
     ResourceLabels,
     SubprocessDockerClient,
 )
-from harness.types import Attempt, Limits, RunPolicy
+from harness.types import Attempt, CallContext, Limits, Reply, RunPolicy
 
 OWNER = HARNESS_LABEL_PREFIX + ".session"
 
@@ -90,7 +97,7 @@ def cleanup_gateway(directory: Path, client: DockerClient) -> None:
     if control.exists():
         if control.is_symlink() or control.stat().st_uid != os.getuid():
             raise RecoveryError("Ambiguous control directory")
-        for name in ("runner.sock", "gateway.sock"):
+        for name in ("runner.sock", "gateway.sock", "relay.sock"):
             path = control / name
             if path.is_socket() and not path.is_symlink():
                 path.unlink()
@@ -104,6 +111,55 @@ class Endpoint:
     ip: str
     url: str
     token: str = field(repr=False)
+
+
+class HostRelay:
+    """Attempt-scoped client for trusted built-in adapters. No provider key in workspaces."""
+
+    def __init__(self, run: GatewayRun, identity: AttemptIdentity, limits: Limits):
+        self.run = run
+        self.identity = identity
+        self.limits = limits
+        self.deadline = 0.0
+        self.reason = "hard_timeout"
+
+    def set_deadline(self, deadline: float, reason: str) -> None:
+        self.deadline, self.reason = deadline, reason
+
+    def chat(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], ctx: CallContext
+    ) -> Reply:
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise AttemptLimitExceeded(self.reason)
+        self.run.journal.check_identity()
+        try:
+            response = rpc(
+                self.run.control / "relay.sock",
+                "chat",
+                timeout_s=remaining + 2,
+                deadline=self.deadline,
+                reason=self.reason,
+                identity=self.identity.to_dict(),
+                limits=asdict(self.limits),
+                call_id=ctx.call_id,
+                index=ctx.request_seq,
+                body={"model": self.run.state["model"], "messages": messages, "tools": tools},
+            )
+        except OSError as exc:
+            raise RecoveryError("Gateway relay unavailable") from exc
+        error = response.get("error")
+        if error == "ModelDriftError":
+            raise ModelDriftError("Unexpected provider model")
+        if error == "AttemptLimitExceeded":
+            raise AttemptLimitExceeded(response["reason"])
+        if error == "RunCeilingExceeded":
+            raise RunCeilingExceeded("Run ceiling reached")
+        if error == "DailyQuotaExceeded":
+            raise DailyQuotaExceeded("Daily quota reached")
+        if error:
+            raise LLMError("Gateway provider request failed")
+        return decode_reply(response["reply"])
 
 
 class GatewayRun:
@@ -164,7 +220,7 @@ class GatewayRun:
                 f"{self.control}:/control:Z",
                 "-v",
                 f"{cache.resolve()}:/cache:z",
-                "eval-harness-gateway:base",
+                self.state["image"],
             ],
         )
         # Allow the previous owner’s 60-second crash cooldown plus Docker setup.
@@ -293,12 +349,15 @@ def gateway_run(
     fixture: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     api_key: str | None = None,
     resume: bool = False,
+    owned: bool = False,
+    image: str = "eval-harness-gateway:base",
 ) -> Iterator[GatewayRun]:
     """Supervise one gateway, with runner-owned durable storage and no published ports."""
     client = SubprocessDockerClient()
     if not fixture and not api_key:
         raise ValueError("Explicit provider key or fixture required")
     config = {
+        "image": image,
         "policy": asdict(policy),
         "provider": asdict(provider),
         "model": model,
@@ -309,7 +368,10 @@ def gateway_run(
         "config_hash": config_hash,
         "run_id": directory.name,
     }
-    with run_lock(directory, resume=resume), own_run(directory, [], client, inventory=resume):
+    with (
+        nullcontext() if owned else run_lock(directory, resume=resume),
+        nullcontext() if owned else own_run(directory, [], client, inventory=resume),
+    ):
         state: dict[str, Any] = {**config, "owner": secrets.token_hex(16), "attempts": []}
         if resume:
             previous = json.loads((directory / "gateway.json").read_text())

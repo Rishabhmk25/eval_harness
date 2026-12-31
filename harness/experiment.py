@@ -6,6 +6,7 @@ import hashlib
 import json
 import subprocess
 import time
+import zipfile
 from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass, replace
@@ -24,6 +25,7 @@ from harness.llm import (
 )
 from harness.planner import ExperimentManifest, PlannedArm, PlannedTrial, estimate_plan_cost
 from harness.proxy.accounting import gateway_account
+from harness.proxy.network import HostRelay, gateway_run
 from harness.ratelimit import RateLimiter
 from harness.recovery import History, component, docker, own_run, read_histories, run_lock
 from harness.runner import (
@@ -51,6 +53,8 @@ class Job:
 
 def _images(client: DockerClient, manifest: ExperimentManifest) -> dict[str, str]:
     images = {a.id: a.image_digest or "eval-harness-react:base" for a in manifest.arms}
+    if manifest.mode == "live":
+        images["gateway_image"] = "eval-harness-gateway:base"
     images["grader_image"] = "eval-harness-grader:base"
     return {
         name: docker(client, ["image", "inspect", "--format", "{{.Id}}", image])
@@ -64,17 +68,20 @@ def _config_hash(saved: dict[str, Any]) -> str:
     )
 
 
-def _freeze(manifest: ExperimentManifest, **runtime: Any) -> ExperimentManifest:
+def _freeze(
+    manifest: ExperimentManifest, *, snapshot: Path | None = None, **runtime: Any
+) -> ExperimentManifest:
     root = Path(__file__).resolve().parents[1]
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True
     ).stdout.strip()
     files = [root / "uv.lock", *sorted((root / "harness").rglob("*.py"))]
-    sources = {
-        str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in files
-        if p.is_file()
-    }
+    contents = {str(p.relative_to(root)): p.read_bytes() for p in files if p.is_file()}
+    sources = {k: hashlib.sha256(data).hexdigest() for k, data in contents.items()}
+    if snapshot:
+        with zipfile.ZipFile(snapshot, "x", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, data in contents.items():
+                archive.writestr(name, data)
     metadata = {
         **manifest.metadata,
         **runtime,
@@ -106,7 +113,15 @@ def _worker(job: Job, plan: ExperimentManifest, tasks_root: Path, llm: LLM) -> A
     arm = next(a for a in plan.arms if a.id == identity.arm_id)
     if task.scorer == "tools" and arm.adapter != "react":
         raise ValueError("Tool pack requires built-in ReAct")
-    adapter: Any = DirectAdapter() if arm.adapter == "direct" else ReActAdapter(clock=writer.clock)
+    adapter: Any = (
+        DirectAdapter(legacy=plan.metadata.get("trace_version", 1) < 2)
+        if arm.adapter == "direct"
+        else ReActAdapter(
+            detailed=plan.metadata.get("trace_version", 1) >= 2,
+            clock=writer.clock,
+            loop_reminder=arm.id in plan.metadata.get("loop_reminder_arms", []),
+        )
+    )
     return run_single_attempt(
         identity,
         task,
@@ -167,6 +182,7 @@ def _schedule(
             replace(plan, trials=todo),
             launch,
             host_capacity=capacity,
+            has_gateway="gateway_image" in plan.metadata["images"],
             ceiling_check=journal.ceiling if journal else None,
         )
         completed.extend(wave.completed)
@@ -185,7 +201,8 @@ def run_plan(
     fixture: Path | None = None,
     provider: ProviderConfig | None = None,
     account_alias: str | None = None,
-    max_output_tokens: int = 1024,
+    max_output_tokens: int | None = None,
+    gateway_fixture: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     cache_dir: Path = Path("cache"),
     execute: Callable[[Job], AttemptExecution] | None = None,
     recovery_client: DockerClient | None = None,
@@ -195,11 +212,19 @@ def run_plan(
     directory = runs_dir / component(run_id)
     client = recovery_client or SubprocessDockerClient()
     arms = {component(a.id): a for a in manifest.arms}
-    if any(a.adapter not in ("react", "direct") for a in manifest.arms) or "grader_image" in arms:
+    if any(a.adapter not in ("react", "direct") for a in manifest.arms) or (
+        {"grader_image", "gateway_image"} & arms.keys()
+    ):
         raise ValueError("Unsupported arm adapter")
     scripts: dict[tuple[str, str], list[Reply]] = {}
     fixture_hash = None
+    key = None
     if manifest.mode == "live":
+        cap = manifest.metadata.get("max_output_tokens", 1024)
+        if max_output_tokens is None:
+            max_output_tokens = cap
+        if manifest.metadata.get("max_output_tokens") and max_output_tokens != cap:
+            raise ValueError("Output cap differs from plan")
         if (
             not provider
             or not account_alias
@@ -211,7 +236,10 @@ def run_plan(
         ):
             raise ValueError("A live plan requires a single configured provider/model and account")
         if not execute:
-            resolve_provider_api_key(provider)
+            if any(a.sampling != manifest.arms[0].sampling for a in manifest.arms):
+                raise ValueError("Gateway requires identical sampling settings")
+            if gateway_fixture is None:
+                key = resolve_provider_api_key(provider)
     elif manifest.mode == "fixture" and not provider and not account_alias:
         if not execute:
             data = json.loads(
@@ -236,7 +264,9 @@ def run_plan(
         plan = _freeze(
             manifest,
             images={} if execute else _images(client, manifest),
-            fixture=fixture_hash,
+            fixture="gateway-test" if gateway_fixture else fixture_hash,
+            trace_version=2,
+            snapshot=None if resume else directory / "source.zip",
             account_alias=account_alias,
             provider=asdict(provider) if provider else None,
             max_output_tokens=max_output_tokens if provider else None,
@@ -251,34 +281,50 @@ def run_plan(
         stack.enter_context(
             own_run(directory, histories, client, inventory=resume and execute is None)
         )
-        account = None
+        relay = None
         journal = None
         limiter = None
-        if provider and account_alias:
-            account = stack.enter_context(
-                gateway_account(
-                    directory,
-                    plan.policy,
-                    provider,
-                    account_alias=account_alias,
-                    model=plan.arms[0].model,
-                    max_output_tokens=max_output_tokens,
-                    cache_dir=cache_dir,
-                    resume=resume,
+        if provider and account_alias and max_output_tokens:
+            if not execute:
+                relay = stack.enter_context(
+                    gateway_run(
+                        directory,
+                        plan.policy,
+                        provider,
+                        model=plan.arms[0].model,
+                        sampling=plan.arms[0].sampling,
+                        account_alias=account_alias,
+                        config_hash=plan.config_hash,
+                        cache_dir=cache_dir,
+                        max_output_tokens=max_output_tokens,
+                        fixture=gateway_fixture,
+                        api_key=key,
+                        resume=resume,
+                        owned=True,
+                        image=plan.metadata["images"]["gateway_image"],
+                    )
                 )
-            )
-            journal, limiter = account.journal, account.limiter
+                journal = relay.journal
+            else:
+                account = stack.enter_context(
+                    gateway_account(
+                        directory,
+                        plan.policy,
+                        provider,
+                        account_alias=account_alias,
+                        model=plan.arms[0].model,
+                        max_output_tokens=max_output_tokens,
+                        cache_dir=cache_dir,
+                        resume=resume,
+                    )
+                )
+                journal, limiter = account.journal, account.limiter
 
         def worker(job: Job) -> AttemptExecution:
             arm = arms[job.trial.arm_id]
             llm: LLM
-            if account:
-                account.journal.register(job.writer.identity.attempt_key, job.trial.limits)
-                llm = account.client(
-                    arm.sampling,
-                    attempt_key=job.writer.identity.attempt_key,
-                    deadline_monotonic=job.writer.start + job.trial.limits.hard_timeout_s,
-                )
+            if relay:
+                llm = HostRelay(relay, job.writer.identity, job.trial.limits)
             else:
                 llm = FakeLLM(scripts[job.trial.task_key, arm.id])
             recorder = RecordingLLM(llm, job.writer, arm, plan.metadata["max_output_tokens"])
@@ -297,6 +343,7 @@ def replay_attempt(
     tasks_root: Path = Path("tasks"),
     limiter: RateLimiter | None = None,
     dispatch: Callable[[], object] = no_upstream,
+    use_local_images: bool = False,
 ) -> AttemptExecution:
     """Rebuild one derived trial from a committed source without a fixture or provider key."""
     directory = runs_dir / component(source.run_id)
@@ -369,7 +416,24 @@ def replay_attempt(
         saved["config_hash"],
         metadata,
     )
-    plan = _freeze(plan, images=metadata["images"])
+    client = SubprocessDockerClient()
+    images = metadata["images"]
+    if use_local_images:
+        current = _images(client, plan)
+        plan = _freeze(plan, images=current, source_images=images, replay_images="local")
+    else:
+        for name in (arm.id, "grader_image"):
+            try:
+                actual = docker(client, ["image", "inspect", "--format", "{{.Id}}", images[name]])
+            except RecoveryError as exc:
+                raise ReplayError(
+                    1,
+                    f"frozen {name} image unavailable. Restore it or use "
+                    "--use-local-images for a separate comparison",
+                ) from exc
+            if actual != images[name]:
+                raise ReplayError(1, "changed replay image")
+        plan = _freeze(plan, images=images, replay_images="frozen")
     with run_lock(derived, resume=False), own_run(derived, [], SubprocessDockerClient()):
         _publish(derived / "manifest.json", json.dumps({**plan.to_dict(), "run_id": run_id}))
         identity = replace(source, run_id=run_id, attempt_number=1)

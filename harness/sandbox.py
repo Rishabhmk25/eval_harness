@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import wraps
+from pathlib import PurePosixPath
 from types import TracebackType
 from typing import IO, Protocol
 
@@ -446,6 +447,7 @@ class BoundedDockerClient(Protocol):
 
 def _exclusive[**P, T](method: Callable[P, T]) -> Callable[P, T]:
     """Serialize command dispatch and workspace access within a worker."""
+
     @wraps(method)
     def locked(*args: P.args, **kwargs: P.kwargs) -> T:
         worker = args[0]
@@ -471,6 +473,7 @@ class ContainerSandbox:
             if client is not None
             else SubprocessDockerClient(default_timeout_s=config.control_timeout_s)
         )
+        self.remaining: Callable[[], float] | None = None
         self.container_id: str | None = None
         self._lock = threading.RLock()
 
@@ -677,7 +680,10 @@ class ContainerSandbox:
         if self.container_id is None:
             raise RuntimeError("Container is not running")
         args = ["exec", *(["-i"] if data is not None else []), self.container_id, *command]
-        result = self.client.run(args, input_bytes=data, timeout_s=self.config.control_timeout_s)
+        timeout = self.config.control_timeout_s
+        if self.remaining:
+            timeout = min(timeout, self.remaining())
+        result = self.client.run(args, input_bytes=data, timeout_s=timeout)
         if result.returncode:
             stderr = result.stderr.decode(errors="replace").strip()
             raise DockerError(
@@ -699,12 +705,25 @@ class ContainerSandbox:
         """Populate a fresh workspace from trusted starter files before agent execution."""
         buffer = io.BytesIO()
         with tarfile.open(fileobj=buffer, mode="w|") as archive:
-            for path, content in files.items():
+            # Give the workspace and implicit directories the same stable timestamp
+            # as starter files, so listing the initial workspace is reproducible.
+            directories: set[PurePosixPath] = set()
+            for path in files:
                 self._validate_path(path)
+                directories.update(PurePosixPath(path).parents)
+            for directory in sorted(directories):
+                entry = tarfile.TarInfo(str(directory))
+                entry.type = tarfile.DIRTYPE
+                entry.mode = 0o700 if str(directory) == "." else 0o755
+                archive.addfile(entry)
+            for path, content in files.items():
                 entry = tarfile.TarInfo(path)
                 entry.size = len(content)
                 archive.addfile(entry, io.BytesIO(content))
-        self._transfer(["tar", "-x", "-C", "/workspace", "-f", "-"], buffer.getvalue())
+        self._transfer(
+            ["tar", "--delay-directory-restore", "-x", "-C", "/workspace", "-f", "-"],
+            buffer.getvalue(),
+        )
 
     def read_grade_report(self) -> bytes:
         if self.config.labels.role != "grader":

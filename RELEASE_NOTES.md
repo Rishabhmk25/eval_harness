@@ -1,31 +1,33 @@
-# Release Notes · v0.1.0 (B1 Descriptive Pilot)
+# B1 descriptive pilot
 
-## Overview
+The [reviewed bundle](results/B1/b1-a7ee0bc3/) covers 60 valid trials on ten development tasks, three repeats per task and 30 matched pairs. Both arms requested Cerebras `qwen-3.8-27b` at temperature 0 with 8,192 output tokens per call. The provider did not return a stable revision identifier.
 
-This release delivers the complete **Agent Eval Harness** (M0–M9): isolated Docker execution, bounded transfers and command deadlines, deterministic experiment planning, single-owner gateway budgeting, resumable runs, offline replay, paired bootstrap reporting, an offline demo bundle, and verified publication checks.
+| Metric | ReAct | Direct |
+| --- | ---: | ---: |
+| Passes | 22/30 | 18/30 |
+| Equal-task pass rate | 73.3% | 60.0% |
+| 95% task bootstrap interval | 46.7–100.0% | 30.0–90.0% |
+| Upstream requests | 257 | 30 |
+| Total tokens | 369,198 | 123,459 |
+| Mean tokens per trial | 12,306.6 | 4,115.3 |
+| Mean active seconds per trial | 7.703 | 2.583 |
+| Tokens per success | 16,781.73 | 6,858.83 |
+| Median active time | 7.88 s | 1.54 s |
 
-## Verified B1 Result (`results/B1/b1-a7ee0bc3/`)
+Neither arm dominated the other. ReAct had a higher observed pass rate and used more time and tokens per trial. The paired difference for Direct minus ReAct was **−13.33 percentage points** with a 95% task bootstrap interval of **−46.67 to +20.00**. The interval includes zero. The journal reconciled to 287 settled requests, 492,657 tokens and zero outstanding holds.
 
-- **Model**: Cerebras · `qwen-3.8-27b` (`temperature: 0`, `max_output_tokens: 8,192`)
-- **Pack / Split**: `tasks/coding/` (10 original multi-file repairs, `development` split, 3 repeats each)
-- **Coverage**: `60 / 60` valid trials, `30 / 30` matched pairs, `10 / 10` tasks, `0` unresolved holds, **`Provisional: False`**
-- **Scores**:
-  - `react` (iterative tools): **`73.3%`** (`22/30`, 95% CI `46.7%–100.0%`, `16,781.73` tok/success, `7.88s` median active)
-  - `direct` (single-call baseline): **`60.0%`** (`18/30`, 95% CI `30.0%–90.0%`, `6,858.83` tok/success, `1.54s` median active)
-  - **Paired difference (`direct − react`)**: **`−13.33 pp`** (`95% CI: −46.67 to +20.00 pp`)
-- **Reproduction modes**:
-  - Report regeneration: **supported offline without credentials** (`make verify-results`).
-  - Full model-call replay: requires private `runs/b1-a7ee0bc3/` archive (excluded from Git).
+## Why the configurations disagreed
 
-## Unexpected Result Walkthrough
+On `coding/stable_rank`, Direct passed all three repeats and ReAct reached its ten-call limit every time. On `coding/atomic_export` and `coding/cache_scope`, ReAct passed all six trials and Direct passed none.
 
-On **`coding/stable_rank`**, the single-call `direct` baseline scored **`3/3` (`passed`)** while iterative `react` scored **`0/3` (`limit_exceeded`)** — a **`+100.0 pp` reversal** in favor of `direct`.
+All eight ReAct failures were limit outcomes. All 12 Direct failures had null content, 8,192 completion tokens and unchanged starter files. The grader recorded wrong answers. The historical responses lack finish reasons, so reaching the output ceiling alone cannot establish why the content was empty.
 
-Meanwhile, `react` achieved **`0/30` `wrong_answer` outcomes** overall (every failure was hitting the 10-call budget on `stable_rank`, `stream_records`, and two repeats of `config_layers`) and dominated `direct` by **`+100.0 pp`** each on `coding/atomic_export` (`3/3` vs `0/3`) and `coding/cache_scope` (`3/3` vs `0/3`).
+Direct saw the editable file and had one generation. ReAct could also inspect the client and public tests. The experiment compares complete configurations. Ten development tasks, possible prior exposure to public tasks and the unverified model revision limit generalization. Shared-process grading assumes reviewed local workloads.
 
-## Limitations
+## Reproduction and status
 
-- **Small task count (`n = 10`)**: The paired bootstrap interval (`−46.67` to `+20.00 pp`) spans zero and cannot support population-wide rankings.
-- **Unverified model revision**: The provider omitted a stable model revision identifier for both arms.
-- **Baseline comparability**: `direct` lacks iterative tool access; the external `mini-swe-agent` comparison remains pending.
-- **Grading boundary**: Shared-process pytest grading assumes reviewed local workloads and does not protect against hostile submissions.
+- Run `make verify-results` to recompute the paired results from the public trials and check the reviewed card and trace. The public bundle omits model exchanges and private grading data.
+- The archived run used host adapters and in-process accounting. The recorded commit does not reproduce the archived source digest. The original Docker image IDs are unavailable locally after rebuilding. A comparison using rebuilt images is separate from exact replay. Strict replay stops when tool output changes.
+- Offline comparison with rebuilt images reproduced 54 of 60 original outcomes. All 30 Direct trials matched. For ReAct, 21 passes and three limit outcomes matched. Each repeat of `config_layers` and `stable_rank` diverged at event 14 on the result digest of `ls -la`. The archive contains hashes only for those tool results, so the differing fields are unknown. These six attempts have no new grade.
+- New live experiments use a Docker gateway. The revised CLI and gateway have been tested with a simulated provider. A new live run, a pinned external agent and verification against a release tag remain outstanding.
+- New runs preserve Python source, the dependency lockfile, provider finish reasons when available and explicit missing-output evidence. Historical scores and the public bundle are unchanged.

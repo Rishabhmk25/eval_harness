@@ -20,8 +20,8 @@ PROBE_MAX_TOKENS = 4_000
 REQUIRED_IMAGES: tuple[str, ...] = (
     "eval-harness-react:base",
     "eval-harness-grader:base",
+    "eval-harness-gateway:base",
 )
-OPTIONAL_IMAGES: tuple[str, ...] = ("eval-harness-gateway:base",)
 
 
 @dataclass(frozen=True)
@@ -71,7 +71,7 @@ def _inspect_stale_resources(
             "--filter",
             f"label={HARNESS_LABEL_PREFIX}.namespace=eval-harness",
             "--format",
-            "{{.ID}}\t{{.Label \"io.eval-harness.run_id\"}}",
+            '{{.ID}}\t{{.Label "io.eval-harness.run_id"}}',
         ]
     )
     if c_proc.returncode == 0:
@@ -94,7 +94,7 @@ def _inspect_stale_resources(
             "--filter",
             f"label={HARNESS_LABEL_PREFIX}.namespace=eval-harness",
             "--format",
-            "{{.ID}}\t{{.Label \"io.eval-harness.run_id\"}}",
+            '{{.ID}}\t{{.Label "io.eval-harness.run_id"}}',
         ]
     )
     if n_proc.returncode == 0:
@@ -138,10 +138,10 @@ def run_offline_doctor(
 
     images_present: dict[str, bool] = {}
     if docker_available:
-        for image in (*REQUIRED_IMAGES, *OPTIONAL_IMAGES):
+        for image in REQUIRED_IMAGES:
             insp = run_cmd(["docker", "image", "inspect", image])
             images_present[image] = insp.returncode == 0
-            if not images_present[image] and image in REQUIRED_IMAGES:
+            if not images_present[image]:
                 warnings.append(f"Missing required image: {image}")
         stale = _inspect_stale_resources(run_cmd)
         if stale.uncertain_ids:
@@ -154,7 +154,7 @@ def run_offline_doctor(
                 f"{len(stale.container_ids)} containers, {len(stale.network_ids)} networks"
             )
     else:
-        for image in (*REQUIRED_IMAGES, *OPTIONAL_IMAGES):
+        for image in REQUIRED_IMAGES:
             images_present[image] = False
         stale = StaleResourceReport((), (), ())
 
@@ -257,7 +257,9 @@ def run_live_probe(
         drift_status = "revision_missing"
 
     error: str | None = None
-    if drift_status == "model_mismatch":
+    if returned_model is None:
+        error = "Provider omitted model identity"
+    elif drift_status == "model_mismatch":
         error = f"Model identity mismatch: returned {returned_model!r} != {requested_model!r}"
     elif not supports_tools:
         error = "Provider response did not include tool_calls"
@@ -268,7 +270,7 @@ def run_live_probe(
 
     return ProbeResult(
         ok=(error is None),
-        requests_sent=1,
+        requests_sent=reply.usage.upstream_requests or 1,
         tokens_used=tokens_used,
         returned_model=returned_model,
         supports_tools=supports_tools,

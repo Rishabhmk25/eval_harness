@@ -14,9 +14,9 @@ from typing import Any
 from harness.budgets import RecoveryError
 
 
-def rpc(path: Path, action: str, **data: Any) -> Any:
+def rpc(path: Path, action: str, *, timeout_s: float = 30, **data: Any) -> Any:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
-        conn.settimeout(30)
+        conn.settimeout(timeout_s)
         conn.connect(str(path))
         conn.sendall(json.dumps({"action": action, **data}, allow_nan=False).encode() + b"\n")
         with conn.makefile("rb") as stream:

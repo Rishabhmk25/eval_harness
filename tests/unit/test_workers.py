@@ -113,3 +113,17 @@ def test_quota_stop_drains_active_and_leaves_pending_without_fabricated_outcome(
     assert res.worker_errors == ()
     # Remaining 2 trials stay pending with no fabricated outcome.
     assert len(res.pending) == 2
+
+
+def test_identity_mismatch_stops_scheduling():
+    from dataclasses import replace
+
+    plan = plan_experiment(Path("experiments/smoke.yaml"), concurrency_override=1)
+    result = run_experiment(
+        plan,
+        lambda t: replace(
+            _make_execution(t, outcome="infra_error"), infra_reason="ModelDriftError"
+        ),
+        host_capacity=HostCapacity(8192, 4, 8192),
+    )
+    assert result.stop_reason == "ModelDriftError" and len(result.pending) == 3

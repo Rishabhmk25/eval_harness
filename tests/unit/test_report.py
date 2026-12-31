@@ -140,3 +140,28 @@ def test_markdown_and_json_render_from_same_summary(tmp_path: Path) -> None:
     assert "3.50s" in md
     assert "unverified" in md
     assert callable(build_report)
+
+
+def test_all_attempt_journal_and_revision_drift(tmp_path):
+    from dataclasses import asdict
+
+    from harness.analysis.report import _ledger, _provider_warnings
+    from harness.budgets import AdmissionJournal
+    from harness.types import RunPolicy
+
+    policy = RunPolicy("practice", 2, 2, 10, 1000, 1)
+    journal = AdmissionJournal(tmp_path, policy, resume=False)
+    for n in [1, 2]:
+        tx = f"send-{n}"
+        journal.reserve(tx, 100, f"trial/attempt-{n}")
+        if n == 2:
+            journal.settle(tx, 25)
+        folder = tmp_path / "trials" / "arm" / f"attempt-{n}" / "responses"
+        folder.mkdir(parents=True)
+        (folder / "1.json").write_text(
+            json.dumps({"reply": {"evidence": {"revision": str(n), "fingerprint": str(n)}}})
+        )
+    ledger = _ledger(tmp_path, {"mode": "live", "policy": asdict(policy)})
+    assert ledger["held_tokens"] == 100 and ledger["settled_tokens"] == 25
+    warnings = _provider_warnings(tmp_path)
+    assert len(warnings) == 2 and all("attempt-2" in msg for msg in warnings)

@@ -8,6 +8,8 @@ from harness.adapters.cli import CLILaunchSpec
 
 _FORBIDDEN_ENV_KEYS = frozenset(
     {
+        "CEREBRAS_API_KEY",
+        "INFERWAY_API_KEY",
         "NVIDIA_API_KEY",
         "GROQ_API_KEY",
         "OPENAI_API_KEY",

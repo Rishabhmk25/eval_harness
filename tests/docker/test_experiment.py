@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import uuid
+import zipfile
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -97,3 +98,107 @@ run_plan(plan, sys.argv[2], runs_dir=Path(sys.argv[1]), host_capacity=HostCapaci
     with pytest.raises(ReplayError, match="event 5: tool_result"):
         replay_attempt(source.identity, "diverged", runs_dir=tmp_path)
     assert not list((tmp_path / "diverged").rglob("record.json"))
+
+
+def test_gateway_pilot_through_cli(tmp_path, monkeypatch):
+    from functools import partial
+
+    from harness import cli
+    from harness.budgets import AdmissionJournal
+    from harness.llm import ProviderConfig
+
+    seen = []
+
+    def provider(payload):
+        seen.append(payload["max_tokens"])
+        return {
+            "model": payload["model"],
+            "choices": [
+                {"message": {"role": "assistant", "content": "done"}, "finish_reason": "stop"}
+            ],
+            "usage": {"prompt_tokens": 4, "completion_tokens": 2},
+        }
+
+    run = "pilot-" + uuid.uuid4().hex
+    plan = plan_experiment(Path("experiments/pilot.yaml"))
+    monkeypatch.setattr(
+        cli,
+        "load_provider_config",
+        lambda *a, **k: ProviderConfig("cerebras", "https://fixture.invalid/v1", "TEST_ONLY", 40),
+    )
+    monkeypatch.setattr(
+        cli,
+        "run_plan",
+        partial(
+            run_plan,
+            gateway_fixture=provider,
+            cache_dir=tmp_path / "cache",
+            host_capacity=HostCapacity(8192, 4, 8192),
+        ),
+    )
+    assert (
+        cli.main(["run", "experiments/pilot.yaml", "--run-id", run, "--runs-dir", str(tmp_path)])
+        == 0
+    )
+    assert seen == [8192, 8192]
+    journal = AdmissionJournal(tmp_path / run, plan.policy, resume=True)
+    assert sum(journal.settled.values()) == 12
+    assert not journal.holds
+    for path in (tmp_path / run).glob("trials/**/responses/*.json"):
+        assert json.loads(path.read_text())["reply"]["evidence"]["finish_reason"] == "stop"
+
+
+def test_reminder_cli_report_and_resume(tmp_path, monkeypatch, capsys):
+    from harness.analysis.report import build_report
+    from harness.cli import main
+
+    monkeypatch.setattr("harness.runner.probe_host_capacity", lambda: HostCapacity(8192, 4, 8192))
+    run = "reminder-" + uuid.uuid4().hex
+    base = ["--runs-dir", str(tmp_path)]
+    assert main(["run", "experiments/reminder.yaml", "--run-id", run, *base]) == 0
+    folder = tmp_path / run
+    with zipfile.ZipFile(folder / "source.zip") as archive:
+        assert archive.read("harness/experiment.py") == Path("harness/experiment.py").read_bytes()
+        assert archive.read("uv.lock") == Path("uv.lock").read_bytes()
+    report = build_report(folder)
+    a, b = report["arms"]
+    assert a["valid"] == b["valid"] == 1
+    assert a["attempts"][0]["reminder_events"] == []
+    observed = b["attempts"][0]
+    assert len(observed["reminder_events"]) == 1
+    assert observed["metrics"]["repetition_flagged"]
+    assert observed["metrics"]["time_to_first_edit_s"] >= 0
+    assert b["efficiency"]["total_tokens"] == a["efficiency"]["total_tokens"] + 48
+    assert report["all_attempt_charges"] is None
+    assert len(report["tradeoffs"]) == 2
+    before = {p: p.read_bytes() for p in folder.rglob("record.json")}
+    assert main(["resume", run, *base]) == 0
+    assert "resumed_completed=0" in capsys.readouterr().out
+    assert {p: p.read_bytes() for p in folder.rglob("record.json")} == before
+    assert main(["replay", run, "--arm", "reminder", "--offline", *base]) == 0
+    assert (
+        main(
+            [
+                "replay",
+                run,
+                "--arm",
+                "reminder",
+                "--offline",
+                "--use-local-images",
+                "--derived-run-id",
+                "comparison",
+                *base,
+            ]
+        )
+        == 0
+    )
+    metadata = json.loads((tmp_path / "comparison/manifest.json").read_text())["metadata"]
+    assert metadata["replay_images"] == "local"
+    original = json.loads((folder / "manifest.json").read_text())["metadata"]["images"]
+    assert metadata["source_images"] == original
+    assert metadata["images"] == {k: original[k] for k in ("reminder", "grader_image")}
+    manifest = folder / "manifest.json"
+    data = json.loads(manifest.read_text())
+    data["policy"]["max_attempts"] += 1
+    manifest.write_text(json.dumps(data))
+    assert main(["resume", run, *base]) == 1

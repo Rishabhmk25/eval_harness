@@ -1,59 +1,141 @@
 # Agent Eval Harness
 
-Single-operator evaluation harness comparing coding agents under matched budgets with isolated Docker grading, resumable runs, and offline replay.
+Run coding agents on the same tasks, grade their patches in fresh Docker containers, and compare **correctness, token use, and time** across matched trials. The harness keeps the attempt history, so you can resume an interrupted run or replay a recorded model exchange offline.
 
-See [BUILD_GUIDE.md](BUILD_GUIDE.md) and [MODEL_ASSIGNMENTS.md](MODEL_ASSIGNMENTS.md) for the build plan and task ownership.
+[Benchmark report](BENCHMARKS.md) · [Quickstart](#quickstart) · [Run an experiment](#run-an-experiment) · [How it works](#how-it-works) · [Testing](#testing)
 
-## Setup
+## What did iterative tool use buy?
 
-Requires Python 3.12, `uv`, and Docker (for integration tests and sandboxed runs).
+On ten Python repair tasks, **ReAct passed 22 of 30 trials** and **Direct passed 18 of 30**. ReAct used about **3× as many tokens** overall. The gap varied by task. ReAct fixed every `atomic_export` and `cache_scope` trial, while Direct alone solved all three `stable_rank` trials.
+
+![B1 results. ReAct passed 73.3% and Direct passed 60.0%. The paired difference for Direct minus ReAct was −13.33 percentage points, with a 95% interval from −46.67 to +20.00.](docs/b1-results.svg)
+
+Both configurations used Cerebras `qwen-3.8-27b` at temperature zero. Direct received the editable file and one generation. ReAct could inspect the project, run commands, and revise its patch. The interval crosses zero, and the two configurations had different access to project context. This pilot leaves the effect of iteration alone unresolved.
+
+| Observed metric | ReAct | Direct |
+| --- | ---: | ---: |
+| Passed trials | 22 / 30 | 18 / 30 |
+| Provider requests | 257 | 30 |
+| Total tokens | 369,198 | 123,459 |
+| Tokens per successful repair | 16,782 | 6,859 |
+| Median active time | 7.88 s | 1.54 s |
+
+**One finding changes how to read these scores.** All 12 Direct failures had empty assistant content and exactly 8,192 completion tokens. The files stayed unchanged. The original run did not record finish reasons, so the cause remains unknown.
+
+Read the [per-task results, failure analysis, and methodology](BENCHMARKS.md) or inspect the [60 reviewed trial records](results/B1/b1-a7ee0bc3/trials.json). The public records support score verification. Usage and latency come from the private run report.
+
+## Quickstart
+
+Use Python 3.12, [uv](https://docs.astral.sh/uv/), and Make. The first install needs network access or a populated package cache. You can inspect the benchmark without Docker or API credentials.
 
 ```bash
+git clone https://github.com/Rishabhmk25/eval_harness.git
+cd eval_harness
 make setup
-uv run harness --help
-make test
-make lint
-```
-
-## Quick review path (no credentials required)
-
-```bash
-make setup
-make demo
 make verify-results
+make demo
 ```
 
-- **Verified B1 results**: see [RELEASE_NOTES.md](RELEASE_NOTES.md), [summary.json](results/B1/b1-a7ee0bc3/summary.json), and [DISTRIBUTION.json](results/B1/b1-a7ee0bc3/DISTRIBUTION.json).
-- **License**: [MIT](LICENSE).
+`make verify-results` checks the experiment card, trial identities, outcomes, coverage, intervals, trace excerpt, and chart. Expect **30 matched pairs across 10 tasks**.
 
-## Docker images
+Open **`analytics/demo.html`** in a browser. Choose **Differing scores** and select `stable_rank` to inspect the three repeats. Switch the cost chart between tokens and active seconds. The task matrix uses measured B1 results. The side-by-side trace viewer uses labeled synthetic examples.
+
+## Run an experiment
+
+### Start with four offline trials
+
+Use a Linux host with a running Docker daemon. The first build may need to download image layers. The [smoke experiment](experiments/smoke.yaml) uses scripted model replies on two practice tasks, twice each.
 
 ```bash
 make images
+uv run harness doctor
+uv run harness run experiments/smoke.yaml --run-id smoke-local --concurrency 1
+uv run harness report smoke-local
 ```
 
-No provider credentials are required for setup, linting, unit tests, or offline Docker checks.
+A successful run prints `completed=4 pending=0`. Open `runs/smoke-local/report.md` for the results or read `summary.json` for machine-readable metrics. Give each new run a unique ID.
 
-## Review the B1 comparison offline
-
-The [reviewed direct baseline](results/B1/b1-a7ee0bc3/summary.json) covers all 30 pairs across ten development tasks. ReAct passed 22 of 30 trials and direct generation passed 18 of 30. The paired difference (direct minus ReAct) was −13.33 percentage points. The 95% task bootstrap interval spans −46.67 to +20.00 points and includes zero. The provider returned no model revision identifier, so the exact revision is unverified. See the [trial records](results/B1/b1-a7ee0bc3/trials.json), [trace excerpt](results/B1/b1-a7ee0bc3/trace.json) and [experiment card](results/B1/b1-a7ee0bc3/agents.md).
-
-For a fresh review, use a completed private run matching [the frozen plan](experiments/agents.yaml). Use its public-safe run ID below. From the repository root, prepare the candidate and inspect all four files.
+### Resume or replay
 
 ```bash
-run_id=REPLACE_WITH_RUN_ID
-uv run python -m pytest -q tests/unit/test_review_b1.py
-uv run harness export "$run_id"
-review="runs/$run_id/review"
-cat "$review"/{agents.md,trials.json,summary.json,trace.json}
+uv run harness resume smoke-local
+uv run harness replay smoke-local --offline --arm react --task practice/is_palindrome --repeat 0
 ```
 
-Check the task names and experiment card against the reviewed originals. Confirm 60 unique arm, task and repeat combinations, 30 planned pairs and the measured coverage against the private report. Inspect the excerpt for private tests and credentials. The regression test seeds private test source and a dummy secret in nested evidence, requests and events. The script writes a private candidate and refuses pending trials. After manual approval, the command below rebuilds the four files, compares them byte for byte with the candidate and writes a fresh directory under `results/B1/<run_id>/`. It requires provider and image metadata and the admission journal. Review the run ID too, since it becomes the public directory name.
+Resume checks the original schedule, task digests, source, images, and configuration. A completed run starts zero new trials. Replay reads recorded replies, re-executes tools, and writes a separate run. It stops if a request, tool result, or grade changes.
+
+If a recorded image is unavailable, `--use-local-images` explicitly opts into a comparison with rebuilt images. The derived manifest records both sets of image IDs. See [replay limits](BENCHMARKS.md#replay-audit) before interpreting historical results.
+
+### Compare two configurations
+
+The [reminder experiment](experiments/reminder.yaml) tests whether the runner logs and accounts for a reminder after three repeated tool requests without progress. Its replies are scripted, so it measures the harness behavior only.
 
 ```bash
-uv run harness export "$run_id" --publish-reviewed
+uv run harness run experiments/reminder.yaml --run-id reminder-local
+uv run harness diff reminder-local/react reminder-local/reminder --json
+uv run harness report reminder-local
 ```
 
-The trial allowlist contains arm, task, repeat and outcome. The excerpt shows up to 12 event numbers and recognized event kinds from the first conclusive ReAct attempt in schedule order. Unknown kinds appear as `other`. The bundle supports paired score calculation. Model replay requires private artifacts.
+The difference always means **second configuration minus first**. The report includes coverage, per-attempt diagnostics, trace completeness, and usage.
 
-This descriptive development pilot compares iterative ReAct with a single-call direct baseline that lacks iterative tools. The external-agent comparison is pending. The bootstrap resamples ten tasks. Repeats measure within-task variation. Shared-process grading assumes reviewed submissions. The synthetic review test supplies no measured pilot scores.
+### Use a live provider
+
+Planning is offline. Review the resolved tasks and spend ceilings before providing credentials.
+
+```bash
+uv run harness plan experiments/pilot.yaml
+uv run harness plan experiments/agents.yaml
+```
+
+> [!WARNING]
+> A live probe, run, or resume can incur charges. Set `CEREBRAS_BASE_URL` and `CEREBRAS_API_KEY` in your shell for the example below. The CLI reads environment variables directly. Keep credentials out of experiment files.
+
+```bash
+uv run harness doctor --live --experiment experiments/pilot.yaml --max-requests 2
+uv run harness run experiments/pilot.yaml
+```
+
+The probe allows two transmissions and a 4,000-token budget. The [practice pilot](experiments/pilot.yaml) allows 20 transmissions and 60,000 tokens. The [full B1 plan](experiments/agents.yaml) has much higher limits. See [running a new benchmark](BENCHMARKS.md#run-a-new-comparison) and [provider settings](config/providers.yaml) before scaling up.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Plan[Experiment YAML and task files] --> Runner[Host runner]
+    Runner --> Adapter[ReAct or Direct]
+    Adapter --> Model[Scripted replies or live gateway]
+    Adapter --> Workspace[Docker workspace]
+    Workspace -->|Declared outputs| Grader[Fresh Docker grader]
+    Runner --> Records[Private run directory]
+    Model --> Records
+    Grader --> Records
+    Records --> Report[Report and paired comparison]
+```
+
+- **Plan** — Freeze the task schedule, model settings, limits, and task digests. New runs also save the harness Python source and dependency lockfile in `source.zip`.
+- **Execute** — Built-in adapters run on the host. Live inference goes through a Docker gateway that reserves usage before each transmission, counts retries, and pauses on model identity mismatch. Workspaces receive no provider keys.
+- **Grade** — Only declared output files move to a fresh grader. The Python grader shares a process with submitted code. Use reviewed workloads on a dedicated worker.
+- **Analyze** — Compare matching task and repeat IDs. Reports separate selected-trial efficiency from total provider charges across attempts. Keep `runs/`, `cache/`, and environment files private.
+
+The current runner supports ReAct and Direct. The external CLI adapter is experimental. The revised gateway has passed simulated-provider tests. The [historical B1 run](RELEASE_NOTES.md) used in-process accounting.
+
+## Testing
+
+| Command | Coverage |
+| --- | --- |
+| `make lint` | Ruff and strict mypy |
+| `make test` | Tests that do not require Docker |
+| `uv run python -m pytest -q tests` | Full suite including Docker integration tests after `make images` |
+| `uv run harness validate-pack tasks/coding` | Reference, starter, and available incomplete repairs in fresh graders |
+| `uv run harness validate-pack tasks/tools` | Accepted and rejected tool sequences |
+| `make verify-results` | Public B1 results and README chart |
+
+## Extend the harness
+
+| To add | Start here |
+| --- | --- |
+| A task | Copy a [practice task](tasks/practice/is_palindrome), update its prompt, starter, reference, and tests, then validate the pack and add a fixture. |
+| An adapter | Implement [`Adapter.solve`](harness/types.py), wire it into the [runner](harness/experiment.py), and declare its [capabilities](harness/compatibility.py). |
+| A scorer | Implement the [scorer contract](harness/types.py), register the [task format](harness/tasks.py), and test positive and negative controls. |
+
+[Build guide](BUILD_GUIDE.md) · [Release notes](RELEASE_NOTES.md) · [MIT license](LICENSE)

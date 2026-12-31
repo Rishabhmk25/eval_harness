@@ -33,9 +33,21 @@
       "outcome": "passed",
       "telemetry_status": "complete",
       "events": [
-        {"seq": 1, "kind": "model_request", "summary": "inspect starter"},
-        {"seq": 2, "kind": "tool_result", "summary": "write_file pagination.py (ok)"},
-        {"seq": 3, "kind": "grade", "summary": "passed (3/3)"}
+        {
+          "seq": 1,
+          "kind": "model_request",
+          "summary": "Inspect starter · 120 input tokens"
+        },
+        {
+          "seq": 2,
+          "kind": "tool_result",
+          "summary": "Edit pagination.py · cursor updated"
+        },
+        {
+          "seq": 3,
+          "kind": "grade",
+          "summary": "Grade · 3 of 3 passed"
+        }
       ]
     },
     {
@@ -46,8 +58,16 @@
       "outcome": "wrong_answer",
       "telemetry_status": "complete",
       "events": [
-        {"seq": 1, "kind": "model_response", "summary": "single call output"},
-        {"seq": 2, "kind": "grade", "summary": "tests_failed (2/3)"}
+        {
+          "seq": 1,
+          "kind": "model_response",
+          "summary": "Single response · 185 output tokens"
+        },
+        {
+          "seq": 2,
+          "kind": "grade",
+          "summary": "tests_failed (2/3)"
+        }
       ]
     },
     {
@@ -57,11 +77,25 @@
       "task": "coding/stream_records",
       "outcome": "limit_exceeded",
       "telemetry_status": "complete",
-      "flags": ["repetition_loop"],
+      "flags": [
+        "repetition_loop"
+      ],
       "events": [
-        {"seq": 1, "kind": "tool_result", "summary": "read_file stream.py (ok)"},
-        {"seq": 2, "kind": "tool_result", "summary": "read_file stream.py (ok)"},
-        {"seq": 3, "kind": "tool_result", "summary": "read_file stream.py (ok)"}
+        {
+          "seq": 1,
+          "kind": "tool_result",
+          "summary": "read_file stream.py (ok)"
+        },
+        {
+          "seq": 2,
+          "kind": "tool_result",
+          "summary": "read_file stream.py (ok)"
+        },
+        {
+          "seq": 3,
+          "kind": "tool_result",
+          "summary": "read_file stream.py (ok)"
+        }
       ]
     },
     {
@@ -72,7 +106,11 @@
       "outcome": "limit_exceeded",
       "telemetry_status": "truncated",
       "events": [
-        {"seq": 1, "kind": "limit_reached", "summary": "max_model_calls"}
+        {
+          "seq": 1,
+          "kind": "limit_reached",
+          "summary": "max_model_calls"
+        }
       ]
     },
     {
@@ -83,11 +121,23 @@
       "outcome": "passed",
       "telemetry_status": "complete",
       "attempts": [
-        {"attempt": 1, "outcome": "infra_error", "reason": "TransientLLMError"},
-        {"attempt": 2, "outcome": "passed", "reason": "passed"}
+        {
+          "attempt": 1,
+          "outcome": "infra_error",
+          "reason": "TransientLLMError"
+        },
+        {
+          "attempt": 2,
+          "outcome": "passed",
+          "reason": "passed"
+        }
       ],
       "events": [
-        {"seq": 1, "kind": "retry", "summary": "attempt 2 succeeded"}
+        {
+          "seq": 1,
+          "kind": "retry",
+          "summary": "attempt 2 succeeded"
+        }
       ]
     }
   ]

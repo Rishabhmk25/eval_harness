@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import threading
@@ -124,6 +125,8 @@ def classify_attempt(execution: AttemptExecution) -> Attempt:
         outcome, reason = "infra_error", execution.infra_reason
     elif grade and grade.reason == "unknown_termination":
         outcome, reason = None, "unknown_termination"
+    elif stop == "missing_output":
+        outcome, reason, budget, correct = "wrong_answer", "missing_output", True, False
     elif result is None or stop not in ("final_answer", "completed", "finished"):
         outcome, reason = None, "unknown_termination"
     elif execution.submission is None and grade is None:
@@ -160,6 +163,8 @@ def classify_attempt(execution: AttemptExecution) -> Attempt:
 
 class _RunnerTrialContext:
     def __init__(self, sandbox: ContainerSandbox, llm: LLM) -> None:
+        self.output_hashes: dict[str, str | None] = {}
+        self.remaining: Callable[[], float] = lambda: float("inf")
         self.invoke_tool: Callable[[str, str, dict[str, Any]], dict[str, Any]] | None = None
         self.sandbox = sandbox
         self.llm = llm
@@ -213,6 +218,10 @@ def run_single_attempt(
         with agent_factory(identity.to_labels()) as agent:
             agent.stage_files(starter)
             ctx = _RunnerTrialContext(agent, llm)
+            ctx.output_hashes = {
+                name: hashlib.sha256(starter[name]).hexdigest() if name in starter else None
+                for name in task.output_files
+            }
             if session:
                 ctx.invoke_tool = session.invoke_tool
             if writer:
@@ -223,6 +232,26 @@ def run_single_attempt(
                 writer.stage(stage)
             solving = clock()
             solve_start = solving - start
+            if limits:
+                hard = start + limits.hard_timeout_s
+                active_end = solving + limits.active_timeout_s
+                deadline = min(hard, active_end)
+
+                def remaining() -> float:
+                    now = clock()
+                    if now >= hard:
+                        raise AttemptLimitExceeded("hard_timeout")
+                    if now >= active_end:
+                        raise AttemptLimitExceeded("active_timeout")
+                    return deadline - now
+
+                ctx.remaining = remaining
+                remaining()
+                setter = getattr(llm, "set_deadline", None)
+                if setter:
+                    setter(deadline, "hard_timeout" if hard <= active_end else "active_timeout")
+                if isinstance(agent, ContainerSandbox):
+                    agent.remaining = remaining
             try:
                 result = adapter.solve(public, ctx)
             except (
@@ -244,6 +273,8 @@ def run_single_attempt(
                     writer.solver_finished()
                 solve_end = clock() - start
                 active = solve_end - solve_start
+            if isinstance(agent, ContainerSandbox):
+                agent.remaining = None
             if limits and active > limits.active_timeout_s:
                 limit = "active_timeout"
             if limits and solve_end > limits.hard_timeout_s:
@@ -449,7 +480,12 @@ def run_experiment(
     def _run_one(trial: PlannedTrial) -> AttemptExecution | None:
         nonlocal stop_reason
         try:
-            return execute_trial(trial)
+            execution = execute_trial(trial)
+            if execution.infra_reason == "ModelDriftError":
+                with lock:
+                    stop_reason = "ModelDriftError"
+                    stop_event.set()
+            return execution
         except (DailyQuotaExceeded, RunCeilingExceeded) as exc:
             with lock:
                 if stop_reason is None:

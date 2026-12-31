@@ -338,3 +338,79 @@ def test_replay_retains_virtual_deadline_and_rejects_output_or_outcome_change(tm
     (original.path / "outputs/solution.py").write_text("changed")
     with pytest.raises(ReplayError, match="event 5: output digest mismatch"):
         replay("tampered", source)
+
+
+def test_no_tool_or_next_request_after_hard_deadline(tmp_path):
+    from harness.artifacts import AttemptWriter
+    from harness.types import Limits
+
+    writer = AttemptWriter(tmp_path, _identity(), 0)
+    now = 0
+    writer.clock = lambda: now
+
+    def chat(*args):
+        nonlocal now
+        now = 6
+        return _reply(
+            None,
+            [
+                {
+                    "id": "late",
+                    "function": {
+                        "name": "run_command",
+                        "arguments": '{"argv":["true"],"timeout_s":123}',
+                    },
+                }
+            ],
+        )
+
+    llm = Mock(chat=Mock(side_effect=chat))
+    agent = _FakeAgent()
+    agent.run = Mock()
+    execution = run_single_attempt(
+        _identity(),
+        TASK,
+        TASK_DIR,
+        ReActAdapter(clock=writer.clock),
+        llm,
+        lambda _: agent,
+        _FakeScorer(),
+        writer=writer,
+        limits=Limits(4, 1000, 3, 5, 1),
+    )
+    agent.run.assert_not_called()
+    llm.chat.assert_called_once()
+    assert execution.record.reason_code == "hard_timeout"
+
+
+def test_direct_null_output_replay(tmp_path):
+    from dataclasses import replace
+
+    from harness.adapters.direct import DirectAdapter
+    from harness.artifacts import AttemptWriter
+    from harness.cache import RecordingLLM, ReplayLLM, ReplayWriter
+    from harness.planner import plan_experiment
+
+    arm = plan_experiment(Path("experiments/agents.yaml")).arms[1]
+    identity = replace(_identity(), arm_id="direct")
+    source = AttemptWriter(tmp_path, identity, 0)
+
+    def execute(writer, llm):
+        return run_single_attempt(
+            writer.identity,
+            TASK,
+            TASK_DIR,
+            DirectAdapter(),
+            llm,
+            lambda _: _FakeAgent(),
+            _FakeScorer(),
+            writer=writer,
+        ).record
+
+    result = execute(source, RecordingLLM(FakeLLM([_reply(None)]), source, arm))
+    assert result.outcome == "wrong_answer" and result.reason_code == "missing_output"
+    replay = ReplayWriter(
+        tmp_path, replace(identity, run_id="derived"), identity, source.path, result
+    )
+    derived = execute(replay, ReplayLLM(identity, source.path, replay, arm))
+    assert derived.reason_code == "missing_output" and derived.result.usage.replay_hits == 1

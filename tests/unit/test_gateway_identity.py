@@ -3,7 +3,7 @@
 import json
 import threading
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import asdict, replace
 from http.client import HTTPConnection
 from unittest.mock import Mock
 
@@ -181,7 +181,7 @@ def test_credentials_are_run_local_and_short_lived():
 
 
 def test_gateway_retry_journals_one_call_and_two_distinct_transmissions(tmp_path):
-    from harness.analysis.report import _count_unresolved_holds
+    from harness.analysis.report import _ledger
     from harness.proxy.accounting import gateway_account
     from harness.ratelimit import AccountBusyError, live_account
 
@@ -249,7 +249,10 @@ def test_gateway_retry_journals_one_call_and_two_distinct_transmissions(tmp_path
     assert restored.logical_calls == owner.journal.logical_calls
     assert restored.holds == {a: first["tokens"]}
     assert restored.settled == {b: 10}
-    assert _count_unresolved_holds(tmp_path) == 1
+    ledger = _ledger(tmp_path, {"mode": "live", "policy": asdict(policy)})
+    assert ledger["unresolved_holds"] == 1
+    assert ledger["held_tokens"] == first["tokens"]
+    assert ledger["settled_tokens"] == 10
 
 
 def test_provider_gateway_requires_account_owner():

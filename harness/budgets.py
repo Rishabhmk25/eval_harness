@@ -47,6 +47,7 @@ class AdmissionJournal:
         self.settled: dict[str, int] = {}
         self.cancelled: set[str] = set()
         self.failed = False
+        self.identity_mismatch: str | None = None
         self.seq = 0
         if resume:
             if not self.path.is_file():
@@ -76,6 +77,8 @@ class AdmissionJournal:
         if self.seq == 0:
             if action != "open":
                 raise RecoveryError("Missing journal header")
+        elif action == "model_mismatch":
+            self.identity_mismatch = entry["attempt_key"]
         elif action == "limit":
             self.limit_failures.setdefault(entry["attempt_key"], entry["reason"])
         elif action == "logical_call":
@@ -188,7 +191,21 @@ class AdmissionJournal:
                 raise AttemptLimitExceeded("max_tokens")
             return min(remaining, requested)
 
+    def pause_identity(self, key: str) -> None:
+        with self.lock:
+            if self.identity_mismatch is None:
+                self._append({"action": "model_mismatch", "attempt_key": key})
+
+    def check_identity(self) -> None:
+        from harness.llm import ModelDriftError
+
+        with self.lock:
+            if self.identity_mismatch is not None:
+                raise ModelDriftError("Run paused after model identity mismatch")
+
     def _ceiling(self, required: int) -> str | None:
+        if self.identity_mismatch is not None:
+            return "ModelDriftError"
         if self.failed:
             raise RecoveryError("Admission journal unavailable")
         if len(self.holds) + len(self.settled) >= self.policy.max_upstream_requests:

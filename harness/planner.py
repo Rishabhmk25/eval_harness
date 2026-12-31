@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import random
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
@@ -167,7 +168,12 @@ def _resolve_limits(
         if key not in override:
             continue
         raw = override[key]
-        if isinstance(raw, bool) or not isinstance(raw, (int, float)) or raw <= 0:
+        if (
+            type(raw) not in (int, float)
+            or not math.isfinite(raw)
+            or raw <= 0
+            or (key in ("max_tokens", "max_model_calls") and type(raw) is not int)
+        ):
             raise PlanError(f"{context}.{key} must be a positive number, got {raw!r}")
         if tighten_only and raw > values[key]:
             raise PlanError(
@@ -254,6 +260,12 @@ def plan_experiment(
     raw = yaml.safe_load(experiment_path.read_text(encoding="utf-8"))
     if not isinstance(raw, Mapping):
         raise PlanError(f"Experiment YAML must be a mapping: {experiment_path}")
+    return _plan(raw, tasks_root, concurrency_override)
+
+
+def _plan(
+    raw: Mapping[str, Any], tasks_root: Path, concurrency_override: int | None = None
+) -> ExperimentManifest:
     _check_no_placeholders(raw)
 
     missing = _REQUIRED_EXPERIMENT_FIELDS - set(raw.keys())
@@ -272,6 +284,23 @@ def plan_experiment(
     if not isinstance(split, str) or split not in VALID_SPLITS:
         raise PlanError(f"Invalid split {split!r}; expected one of {sorted(VALID_SPLITS)}")
 
+    for field_name in (
+        "repeats",
+        "concurrency",
+        "max_attempts",
+        "max_transport_attempts",
+        "max_upstream_requests",
+        "max_total_tokens",
+        "schedule_seed",
+    ):
+        if type(raw[field_name]) is not int:
+            raise PlanError(f"{field_name} must be an integer")
+    settings: dict[str, Any] = {}
+    if mode == "live":
+        cap = raw.get("max_output_tokens", 1024)
+        if type(cap) is not int or cap < 1:
+            raise PlanError("max_output_tokens must be a positive integer")
+        settings["max_output_tokens"] = cap
     repeats = int(raw["repeats"])
     concurrency = int(
         concurrency_override if concurrency_override is not None else raw["concurrency"]
@@ -346,6 +375,10 @@ def plan_experiment(
             entry.get("limits"),
             context=f"arm({arm_id}).limits",
         )
+        if entry.get("loop_reminder", False) is not False:
+            if entry["loop_reminder"] is not True or entry["adapter"] != "react":
+                raise PlanError("loop_reminder requires a ReAct arm and a boolean")
+            settings.setdefault("loop_reminder_arms", []).append(arm_id)
         arms.append(
             PlannedArm(
                 id=arm_id,
@@ -392,6 +425,8 @@ def plan_experiment(
         "schedule_seed": schedule_seed,
         "analysis": analysis,
     }
+    if settings:
+        hash_payload["metadata"] = settings
     config_hash = _compute_config_hash(hash_payload)
 
     return ExperimentManifest(
@@ -407,7 +442,33 @@ def plan_experiment(
         analysis=analysis,
         estimate=estimate,
         config_hash=config_hash,
+        metadata=settings,
     )
+
+
+def restore_plan(saved: dict[str, Any], tasks_root: Path) -> ExperimentManifest:
+    """Re-expand the original schedule and re-hash tasks, never trust saved trial limits."""
+    meta = saved["metadata"]
+    arms = [
+        {**a, "loop_reminder": a["id"] in meta.get("loop_reminder_arms", [])} for a in saved["arms"]
+    ]
+    config = {
+        **saved["policy"],
+        **{
+            k: saved[k]
+            for k in ("schema_version", "name", "split", "mode", "schedule_seed", "analysis")
+        },
+        "arms": arms,
+        "limits": {},
+        "tasks": [t["task_key"] for t in saved["tasks"]],
+        "repeats": len(saved["trials"]) // (len(arms) * len(saved["tasks"])),
+        "max_output_tokens": meta.get("max_output_tokens"),
+    }
+    result = _plan(config, tasks_root)
+    for key, value in result.to_dict().items():
+        if key not in {"config_hash", "metadata"} and value != saved[key]:
+            raise PlanError(f"Changed frozen {key}")
+    return result
 
 
 def format_plan_summary(manifest: ExperimentManifest) -> str:
@@ -427,4 +488,6 @@ def format_plan_summary(manifest: ExperimentManifest) -> str:
         f"Live ceilings: max_upstream_requests={est.configured_max_upstream_requests}, "
         f"max_total_tokens={est.configured_max_total_tokens}",
     ]
+    if manifest.mode == "live":
+        lines.append(f"Output cap per call: {manifest.metadata['max_output_tokens']}")
     return "\n".join(lines)

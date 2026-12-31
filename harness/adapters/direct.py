@@ -7,6 +7,7 @@ import json
 import re
 from dataclasses import dataclass
 
+from harness.budgets import AttemptLimitExceeded
 from harness.types import AgentResult, PublicTask, TrialContext, Usage
 
 DIRECT_CAPABILITIES: dict[str, bool] = {
@@ -45,21 +46,28 @@ class DirectAdapter:
 
     capabilities = DIRECT_CAPABILITIES
 
+    def __init__(self, *, legacy: bool = False):
+        self.legacy = legacy
+
     def solve(self, task: PublicTask, ctx: TrialContext) -> AgentResult:
+        remaining = getattr(ctx, "remaining", None)
         starter_blocks: list[str] = []
         for path in task.output_files:
             try:
                 content = ctx.sandbox.read_file(path)
                 starter_blocks.append(f"### {path}\n```python\n{content}\n```")
-            except Exception:
+            except AttemptLimitExceeded:
+                raise
+            except FileNotFoundError:
                 starter_blocks.append(f"### {path}\n(missing)")
 
         prompt = (
             f"{task.prompt}\n\n"
             "Return ONLY a JSON object mapping each output filename to its complete file text.\n"
-            f"Allowed output files: {list(task.output_files)}\n\n"
-            + "\n\n".join(starter_blocks)
+            f"Allowed output files: {list(task.output_files)}\n\n" + "\n\n".join(starter_blocks)
         )
+        if remaining:
+            remaining()
         reply = ctx.llm.chat(
             [{"role": "user", "content": prompt}],
             [],
@@ -71,12 +79,14 @@ class DirectAdapter:
         for path in task.output_files:
             value = parsed.get(path)
             if isinstance(value, str):
+                if remaining:
+                    remaining()
                 ctx.sandbox.write_file(path, value)
                 manifest[path] = "sha256:" + hashlib.sha256(value.encode("utf-8")).hexdigest()
 
         return AgentResult(
             final_answer=raw_content if isinstance(raw_content, str) else None,
-            stop_reason="final_answer",
+            stop_reason="final_answer" if self.legacy or manifest else "missing_output",
             iterations=1,
             usage=Usage(
                 prompt_tokens=reply.usage.prompt_tokens,

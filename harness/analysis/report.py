@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from statistics import fmean
 from typing import Any
 
 from harness.analysis.diff import Comparison, compare
 from harness.analysis.statistics import ArmResults, ArmSummary, load_arm, summarize
+from harness.analysis.traces import ToolAction, compute_trace_metrics, diagnose_trial
 from harness.artifacts import _publish
+from harness.budgets import AdmissionJournal
+from harness.events import read_trace
+from harness.experiments_m7 import ArmTradeoff, analyze_tradeoffs
+from harness.types import RunPolicy
 
 
 def _percentile(values: list[float], fraction: float) -> float | None:
@@ -48,7 +55,7 @@ def summarize_efficiency(
     summary: ArmSummary,
     *,
     unresolved_holds: int = 0,
-    revision_warnings: tuple[str, ...] = (),
+    revision_warnings: tuple[str, ...] | None = None,
 ) -> EfficiencySummary:
     """Compute latency, token consumption, usage coverage, and explicit missing-data flags."""
     active_samples: list[float] = []
@@ -60,8 +67,7 @@ def summarize_efficiency(
     usage_missing = 0
     upstream_missing = False
     passes = summary.outcomes.get("passed", 0)
-    warnings = list(revision_warnings)
-    saw_any_revision = False
+    warnings = list(revision_warnings or ())
 
     for trial in arm.trials:
         selected = trial.selected
@@ -86,12 +92,11 @@ def summarize_efficiency(
                 total_upstream += usage.upstream_requests
             else:
                 upstream_missing = True
-            if selected.scorer_evidence and selected.scorer_evidence.get("model_revision"):
-                saw_any_revision = True
         else:
             usage_missing += 1
+            upstream_missing = True
 
-    if not saw_any_revision and not warnings:
+    if not warnings and revision_warnings is None:
         warnings.append("model revision metadata unavailable (unverified)")
 
     total_usage_trials = usage_present + usage_missing
@@ -100,9 +105,7 @@ def summarize_efficiency(
     prompt_out = total_prompt if complete_usage else None
     completion_out = total_completion if complete_usage else None
     total_out = (total_prompt + total_completion) if complete_usage else None
-    tokens_per_success = (
-        (total_out / passes) if (total_out is not None and passes > 0) else None
-    )
+    tokens_per_success = (total_out / passes) if (total_out is not None and passes > 0) else None
     upstream_out = total_upstream if (not upstream_missing and total_usage_trials > 0) else None
 
     return EfficiencySummary(
@@ -127,27 +130,114 @@ def summarize_efficiency(
     )
 
 
-def _count_unresolved_holds(run_dir: Path) -> int:
-    admission = run_dir / "admission.jsonl"
-    if not admission.is_file():
-        return 0
-    holds: set[str] = set()
-    for line in admission.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        tx_id = entry.get("transmission_id") or entry.get("tx_id")
-        if not isinstance(tx_id, str):
-            continue
-        kind = entry.get("action") or entry.get("kind") or entry.get("status")
-        if kind in ("reserve", "reserved", "hold"):
-            holds.add(tx_id)
-        elif kind in ("settle", "settled", "cancel", "cancelled", "released"):
-            holds.discard(tx_id)
-    return len(holds)
+def _ledger(run_dir: Path, manifest: dict[str, Any]) -> dict[str, Any] | None:
+    if manifest["mode"] != "live":
+        return None
+    journal = AdmissionJournal(run_dir, RunPolicy(**manifest["policy"]), resume=True)
+    return {
+        "settled_requests": len(journal.settled),
+        "settled_tokens": sum(journal.settled.values()),
+        "unresolved_holds": len(journal.holds),
+        "held_tokens": sum(journal.holds.values()),
+        "cancelled_before_send": len(journal.cancelled),
+        "identity_mismatch": journal.identity_mismatch,
+    }
+
+
+def _provider_warnings(run_dir: Path) -> tuple[str, ...]:
+    values: dict[str, dict[str, set[str]]] = {
+        "revision": defaultdict(set),
+        "fingerprint": defaultdict(set),
+    }
+    missing = 0
+    for path in sorted(run_dir.glob("trials/**/responses/*.json")):
+        reply = json.loads(path.read_text())["reply"]
+        evidence = reply.get("evidence") or {}
+        if not evidence.get("revision"):
+            missing += 1
+        for field, groups in values.items():
+            if evidence.get(field):
+                groups[evidence[field]].add(str(path.parent.parent.relative_to(run_dir / "trials")))
+    warnings = []
+    if missing or not values["revision"]:
+        warnings.append(f"model revision unverified ({missing} responses without revision)")
+    for field, groups in values.items():
+        if len(groups) > 1:
+            affected = sorted({name for group in groups.values() for name in group})
+            warnings.append(f"Multiple provider {field} values across {', '.join(affected)}")
+    return tuple(warnings)
+
+
+def _observations(run_dir: Path, arm: ArmResults, detailed: bool) -> list[dict[str, Any]]:
+    rows = []
+    for trial in arm.trials:
+        for n, record in enumerate(trial.attempts, 1):
+            folder = (
+                run_dir
+                / "trials"
+                / arm.arm_id
+                / trial.task_key
+                / str(trial.repeat)
+                / f"attempt-{n}"
+            )
+            log = read_trace(folder / "events.jsonl")
+            start = (record.durations.get("solve_start_s") if record else None) or 0
+            actions = []
+            steps = []
+            reminders = []
+            for event in log.events:
+                elapsed = max(0.0, event.elapsed_ms / 1000 - start)
+                if event.kind == "model_response":
+                    steps.append((elapsed, event.tokens))
+                if event.kind == "loop_reminder":
+                    reminders.append(event.seq)
+                if event.kind != "tool_result":
+                    continue
+                name = event.summary.rsplit(" (", 1)[0]
+                actions.append(
+                    ToolAction(
+                        event.seq,
+                        name,
+                        event.argument_hash,
+                        event.summary.endswith("(ok)") and event.exit_code in (None, 0),
+                        elapsed,
+                        bool(event.invalid),
+                        name == "run_command",
+                        event.exit_code,
+                        bool(event.edited),
+                        bool(event.edited),
+                        event.payload_ref or "",
+                    )
+                )
+            available = detailed and all(a.arguments for a in actions)
+            complete = bool(
+                record
+                and record.result
+                and not log.issues
+                and len(actions) == record.result.usage.tool_calls
+            )
+            metrics = compute_trace_metrics(
+                actions, model_token_steps=steps, complete_trace=complete, has_tool_stream=available
+            )
+            diagnostic = diagnose_trial(
+                measured_outcome=record.outcome if record else None,
+                metrics=metrics,
+                has_tool_stream=available,
+            )
+            rows.append(
+                {
+                    "task": trial.task_key,
+                    "repeat": trial.repeat,
+                    "attempt": n,
+                    "selected": record is not None and record is trial.selected,
+                    "reason": record.reason_code if record else "interrupted",
+                    "reminder_events": reminders,
+                    "edit_events": [a.seq for a in actions if a.is_edit],
+                    "metrics": asdict(metrics) if available else None,
+                    **asdict(diagnostic),
+                }
+            )
+    return rows
 
 
 def _arm_entry_dict(summary: ArmSummary, efficiency: EfficiencySummary) -> dict[str, Any]:
@@ -186,16 +276,44 @@ def _comparison_dict(comp: Comparison) -> dict[str, Any]:
 def build_report(run_dir: Path) -> dict[str, Any]:
     """Build one canonical report dictionary from saved run artifacts."""
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
-    unresolved_holds = _count_unresolved_holds(run_dir)
+    ledger = _ledger(run_dir, manifest)
+    unresolved_holds = ledger["unresolved_holds"] if ledger else 0
+    revisions = _provider_warnings(run_dir) if ledger else ()
+    tradeoffs = []
     arm_ids = [str(arm["id"]) for arm in manifest["arms"]]
     arm_results: list[ArmResults] = []
     arm_entries: list[dict[str, Any]] = []
     for arm_id in arm_ids:
         loaded = load_arm(run_dir, arm_id)
         summary = summarize(loaded)
-        efficiency = summarize_efficiency(loaded, summary, unresolved_holds=unresolved_holds)
+        efficiency = summarize_efficiency(
+            loaded, summary, unresolved_holds=unresolved_holds, revision_warnings=revisions
+        )
+        adapter = next(a["adapter"] for a in manifest["arms"] if a["id"] == arm_id)
+        entry = _arm_entry_dict(summary, efficiency)
+        entry["attempts"] = _observations(
+            run_dir,
+            loaded,
+            adapter == "react" and manifest["metadata"].get("trace_version", 1) >= 2,
+        )
+        times = [h.selected.durations.get("active_s") for h in loaded.trials if h.selected]
+        if (
+            summary.score.mean is not None
+            and efficiency.total_tokens is not None
+            and times
+            and all(t is not None for t in times)
+        ):
+            tradeoffs.append(
+                ArmTradeoff(
+                    arm_id,
+                    summary.score.mean,
+                    efficiency.total_tokens / summary.valid,
+                    fmean(t for t in times if t is not None),
+                    interval=summary.score.interval,
+                )
+            )
         arm_results.append(loaded)
-        arm_entries.append(_arm_entry_dict(summary, efficiency))
+        arm_entries.append(entry)
 
     comparison_data: dict[str, Any] | None = None
     if len(arm_results) == 2:
@@ -209,6 +327,8 @@ def build_report(run_dir: Path) -> dict[str, Any]:
         "config_hash": manifest.get("config_hash", ""),
         "unresolved_holds": unresolved_holds,
         "arms": arm_entries,
+        "all_attempt_charges": ledger,
+        "tradeoffs": [a.to_dict() for a in analyze_tradeoffs(tradeoffs)],
         "comparison": comparison_data,
     }
 
@@ -265,6 +385,41 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{arm['arm_id']}: incomplete usage coverage ({eff['usage_coverage'] * 100.0:.1f}%)"
             )
 
+    if ledger := report.get("all_attempt_charges"):
+        lines.extend(
+            [
+                "",
+                "## Provider usage across all attempts",
+                "",
+                f"{ledger['settled_requests']} requests used {ledger['settled_tokens']} tokens. "
+                f"Open reservations cover {ledger['held_tokens']} more tokens.",
+                "The efficiency table uses selected trials only.",
+            ]
+        )
+        if ledger.get("identity_mismatch"):
+            warnings.append(f"Paused for model mismatch at {ledger['identity_mismatch']}")
+    if report.get("tradeoffs"):
+        lines.extend(["", "## Descriptive trade-offs", ""])
+        for point in report["tradeoffs"]:
+            status = ", ".join(point["dominated_by"]) or "none"
+            lines.append(
+                f"- {point['arm_id']} averaged {point['mean_tokens']:.1f} tokens and "
+                f"{point['mean_active_s']:.2f}s. Dominating arms = {status}."
+            )
+    for arm in report["arms"]:
+        attempts = arm.get("attempts", [])
+        if attempts:
+            counts = sum(len(a["reminder_events"]) for a in attempts)
+            loops = sum("repetition_loop" in a["flags"] for a in attempts)
+            observed = sum(a["telemetry_status"] == "complete" for a in attempts)
+            loop_summary = f"{loops} observed loops" if observed else "loop count unavailable"
+            lines.extend(
+                [
+                    "",
+                    f"**{arm['arm_id']}** has {observed}/{len(attempts)} complete "
+                    f"tool traces, {loop_summary} and {counts} logged reminders.",
+                ]
+            )
     comp = report.get("comparison")
     if comp is not None:
         diff = comp["difference_pp"]
@@ -281,6 +436,9 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"- **Provisional**: {comp['provisional']}",
             ]
         )
+
+        if interval := diff.get("interval"):
+            lines.append(f"- 95% task bootstrap interval {interval[0]:.2f} to {interval[1]:.2f} pp")
 
     if warnings:
         lines.extend(["", "## Warnings", ""])

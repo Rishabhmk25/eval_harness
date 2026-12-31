@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from harness.artifacts import AttemptWriter
+from harness.budgets import AdmissionJournal
 from harness.cli import main
 from harness.experiment import _config_hash
 from harness.planner import plan_experiment
@@ -21,10 +22,15 @@ def test_b1_private_review(tmp_path, monkeypatch):
     folder.mkdir()
     canary = "seeded-secret-42"
     private = next(Path("tasks/coding/atomic_export/hidden").rglob("*.py")).read_text()
-    plan = plan_experiment(Path("experiments/agents.yaml")).to_dict()
+    manifest = plan_experiment(Path("experiments/agents.yaml"))
+    plan = manifest.to_dict()
     plan["metadata"] = {"grader_digest": "fixture", "env": {"key": canary}}
-    plan["metadata"].update(provider={"name": "fake"}, images={"grader_image": "fake"})
-    (folder / "admission.jsonl").write_text(json.dumps({"private": canary}))
+    plan["metadata"].update(
+        provider={"name": "cerebras"},
+        max_output_tokens=8192,
+        images=dict.fromkeys(["react", "direct", "grader_image"], "sha256:" + "1" * 64),
+    )
+    journal = AdmissionJournal(folder, manifest.policy, resume=False)
     plan["run_id"] = folder.name
     plan["config_hash"] = _config_hash(plan)
     (folder / "manifest.json").write_text(json.dumps(plan))
@@ -33,6 +39,9 @@ def test_b1_private_review(tmp_path, monkeypatch):
     for t in plan["trials"]:
         identity = AttemptIdentity(folder.name, t["arm_id"], t["task_key"], t["repeat"], 1)
         writer = AttemptWriter(tmp_path, identity, time.monotonic())
+        tx = f"{canary}-{t['order_index']}"
+        journal.reserve(tx, 10, identity.attempt_key)
+        journal.settle(tx, 5)
         writer.event(
             Event(
                 identity.attempt_key,

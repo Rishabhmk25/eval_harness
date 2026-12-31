@@ -27,6 +27,7 @@ with tempfile.TemporaryFile() as context:
             "types",
             "scorers/__init__",
             "scorers/coding",
+            "scorers/tools",
             "proxy/__init__",
             "proxy/accounting",
             "proxy/identity",

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.adapters.react import ReActAdapter, ReActConfig
+from harness.budgets import AttemptLimitExceeded
 from harness.llm import (
     ConfigError,
     OpenAICompatibleLLM,
@@ -35,7 +36,7 @@ SMOKE_MAX_OUTPUT_TOKENS = 1_024
 SMOKE_MAX_TOTAL_TOKENS = 12_000
 
 
-class SmokeLimitExceeded(RuntimeError):
+class SmokeLimitExceeded(AttemptLimitExceeded):
     """Raised before dispatching a call that would violate T1.8.2 ceilings."""
 
 
@@ -54,26 +55,30 @@ class SmokeBudgetLimiter:
 
     def reserve_call(self, *, estimated_input_tokens: int) -> None:
         if self.logical_calls + 1 > self.max_logical_calls:
-            raise SmokeLimitExceeded(
-                f"Logical call limit exceeded ({self.max_logical_calls})"
-            )
-        projected = self.spent_tokens + estimated_input_tokens + self.max_output_tokens
+            raise SmokeLimitExceeded(f"Logical call limit exceeded ({self.max_logical_calls})")
+        projected = (
+            self.spent_tokens
+            + self.reserved_tokens
+            + estimated_input_tokens
+            + self.max_output_tokens
+        )
         if projected > self.max_total_tokens:
             raise SmokeLimitExceeded(
                 f"Token reservation {projected} exceeds cap {self.max_total_tokens}"
             )
         self.logical_calls += 1
-        self.reserved_tokens += estimated_input_tokens + self.max_output_tokens
 
-    def reserve_transmission(self) -> None:
+    def reserve_transmission(self, tokens: int = 0) -> None:
+        if self.spent_tokens + self.reserved_tokens + tokens > self.max_total_tokens:
+            raise SmokeLimitExceeded("Token reservation exceeds smoke ceiling")
         if self.transmissions + 1 > self.max_transmissions:
-            raise SmokeLimitExceeded(
-                f"Transmission limit exceeded ({self.max_transmissions})"
-            )
+            raise SmokeLimitExceeded(f"Transmission limit exceeded ({self.max_transmissions})")
         self.transmissions += 1
+        self.reserved_tokens += tokens
 
-    def reconcile(self, *, total_tokens: int | None) -> None:
+    def reconcile(self, *, total_tokens: int | None, reservation: int = 0) -> None:
         if total_tokens is not None and total_tokens >= 0:
+            self.reserved_tokens -= reservation
             self.spent_tokens += total_tokens
 
 
@@ -83,6 +88,16 @@ class SmokeGuardedLLM:
     def __init__(self, inner: LLM, limiter: SmokeBudgetLimiter) -> None:
         self.inner = inner
         self.limiter = limiter
+        if isinstance(inner, OpenAICompatibleLLM):
+            inner.before_send = limiter.reserve_transmission
+            inner.after_send = lambda held, actual: limiter.reconcile(
+                total_tokens=actual, reservation=held
+            )
+            inner.cap_output(limiter.max_output_tokens)
+
+    def set_deadline(self, deadline: float, reason: str) -> None:
+        if isinstance(self.inner, OpenAICompatibleLLM):
+            self.inner.set_deadline(deadline, reason)
 
     def chat(
         self,
@@ -91,14 +106,17 @@ class SmokeGuardedLLM:
         ctx: CallContext,
     ) -> Reply:
         # Conservative character-based input estimate (~4 chars/token + overhead).
-        est_input = max(1, len(json.dumps(messages)) // 4 + 32)
+        est_input = max(1, len(json.dumps([messages, tools])) // 4 + 32)
         self.limiter.reserve_call(estimated_input_tokens=est_input)
-        self.limiter.reserve_transmission()
+        if isinstance(self.inner, OpenAICompatibleLLM):
+            return self.inner.chat(messages, tools, ctx)
+        held = est_input + self.limiter.max_output_tokens
+        self.limiter.reserve_transmission(held)
         reply = self.inner.chat(messages, tools, ctx)
         pt = reply.usage.prompt_tokens
         ct = reply.usage.completion_tokens
         total = (pt + ct) if (pt is not None and ct is not None) else None
-        self.limiter.reconcile(total_tokens=total)
+        self.limiter.reconcile(total_tokens=total, reservation=held)
         return reply
 
 
@@ -178,12 +196,13 @@ def run_smoke(
 
     run_id = f"smoke-{uuid.uuid4().hex[:8]}"
     if agent_factory is None:
+
         def _default_agent(labels: ResourceLabels) -> ContainerSandbox:
-            return ContainerSandbox(
-                ContainerConfig(image="eval-harness-react:base", labels=labels)
-            )
+            return ContainerSandbox(ContainerConfig(image="eval-harness-react:base", labels=labels))
+
         agent_factory = _default_agent
     if grader_factory is None:
+
         def _default_grader() -> ContainerSandbox:
             return ContainerSandbox(
                 ContainerConfig(
@@ -191,6 +210,7 @@ def run_smoke(
                     labels=ResourceLabels(run_id=run_id, role="grader"),
                 )
             )
+
         grader_factory = _default_grader
 
     limits = Limits(
@@ -222,7 +242,8 @@ def run_smoke(
             reset_timezone=cfg.reset_timezone if cfg else None,
             model=model,
         )
-        if live else nullcontext()
+        if live
+        else nullcontext()
     )
     with ownership as account:
         if llm is None:

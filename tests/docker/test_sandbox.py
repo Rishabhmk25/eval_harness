@@ -179,6 +179,8 @@ def test_workspace_transfers(role: str, image: str) -> None:
         payload = bytes(range(256)) * 4096
         path = "nested/file with $ spaces.bin"
         sb.stage_files({path: payload, "empty": b"", "large": payload + b"x"})
+        timestamps = sb.exec(["stat", "-c", "%Y", ".", "nested", path], timeout_s=5)
+        assert timestamps.stdout.splitlines() == [b"0", b"0", b"0"]
         assert sb.read_bytes(path) == payload
         assert sb.read_bytes("empty") == b""
         with pytest.raises(DockerError, match="too large"):

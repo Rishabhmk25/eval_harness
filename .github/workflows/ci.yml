@@ -24,6 +24,9 @@ jobs:
       - name: Lint and type-check
         run: make lint
 
+      - name: Verify public results and build offline viewer
+        run: make verify-results demo
+
       - name: Verify host test discovery stays under tests/
         run: |
           uv run python -m pytest --collect-only -q > /tmp/collected.txt

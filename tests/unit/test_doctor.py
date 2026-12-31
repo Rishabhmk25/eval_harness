@@ -106,3 +106,54 @@ def test_pilot_yaml_parses_with_expected_ceilings() -> None:
     assert manifest.policy.max_attempts == 1
     assert manifest.policy.max_upstream_requests == 20
     assert manifest.policy.max_total_tokens == 60_000
+
+
+def test_cli_live_probe_uses_capped_transport(tmp_path, monkeypatch, capsys):
+    import json
+
+    from harness import cli
+    from harness.llm import OpenAICompatibleLLM, TransientLLMError
+
+    root = Path.cwd()
+    monkeypatch.chdir(tmp_path)
+    for name in ("experiments", "config", "tasks"):
+        (tmp_path / name).symlink_to(root / name)
+    monkeypatch.setenv("CEREBRAS_BASE_URL", "https://test.invalid/v1")
+    monkeypatch.setenv("CEREBRAS_API_KEY", "fixture")
+    monkeypatch.setattr(
+        "harness.doctor.run_offline_doctor",
+        lambda **kw: run_offline_doctor(
+            command_runner=lambda args: subprocess.CompletedProcess(args, 0, "", "")
+        ),
+    )
+    sent = []
+
+    def send(payload, timeout):
+        sent.append(payload)
+        if len(sent) == 1:
+            raise TransientLLMError("lost")
+        return {
+            "model": payload["model"],
+            "choices": [
+                {
+                    "message": {
+                        "tool_calls": [
+                            {
+                                "id": "x",
+                                "type": "function",
+                                "function": {"name": "ping", "arguments": '{"value":"ok"}'},
+                            }
+                        ]
+                    }
+                }
+            ],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 2},
+        }
+
+    monkeypatch.setattr(OpenAICompatibleLLM, "_build_default_transport", lambda _: send)
+    command = ["doctor", "--live", "--experiment", "experiments/pilot.yaml", "--json"]
+    assert cli.main(command) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["probe"]["requests_sent"] == 2 and result["probe"]["unresolved_holds"] == 1
+    assert [s["max_tokens"] for s in sent] == [256, 256]
+    assert cli.main([*command, "--max-requests", "3"]) == 1 and len(sent) == 2
