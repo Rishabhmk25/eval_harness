@@ -17,7 +17,7 @@ nav a{color:#bcf3db;text-decoration:none}
 nav a:hover{text-decoration:underline}
 main{padding:34px 0}
 h1,h2,h3,p{margin:0}
-h1{font-size:clamp(25px,4vw,39px);letter-spacing:-1.4px;line-height:1.18;margin:8px 0}
+h1{font-size:clamp(25px,4vw,39px);letter-spacing:-0.025em;line-height:1.18;margin:8px 0}
 h2{font-size:20px;letter-spacing:-.5px}
 h3{font-size:16px}
 p,small{color:var(--soft)}
@@ -81,7 +81,7 @@ footer{padding:18px 0;color:var(--soft);font-size:13px}
 <p>qwen-3.8-27b · 10 coding tasks · 3 repeats per task · 30,000 tokens per trial · 10 calls maximum</p>
 <div class="metrics" id="scores"></div>
 <p id="interval"></p>
-<p style="margin-top:10px"><strong>How to read the scores</strong> · A pass requires both correct files and completion within budget. All eight ReAct trials stopped at the call limit had correct files. All 12 Direct failures returned no content.</p>
+<p id="summary-note" style="margin-top:10px"></p>
 <div class="grid"><section>
 <div class="heading"><h2>Passes by task</h2><select id="filter" aria-label="Filter tasks"><option value="all">All tasks</option><option value="different">Differing scores</option><option value="wrong_answer">Wrong answers</option><option value="limit_exceeded">Limit exceeded</option></select></div>
 <p>Choose a score to see all three repeats.</p>
@@ -123,6 +123,33 @@ for(const [name,value] of [...arms.map(a=>[labels[a]+" pass rate",(scores[a].pas
   add(cell,"small",name);add(cell,"b",value);
 }
 byId("interval").textContent="The 95% task bootstrap interval spans "+comparison.interval_pp.map(v=>v.toFixed(2)).join(" to ")+" percentage points. It includes zero, so this pilot does not establish a winner.";
+{
+  const note=byId("summary-note");
+  add(note,"strong","How to read the scores");
+  const limitRows=trials.filter(r=>r.outcome==="limit_exceeded");
+  const limitCorrect=limitRows.filter(r=>r.correct===true).length;
+  const wrongRows=trials.filter(r=>r.outcome==="wrong_answer");
+  const emptyRows=wrongRows.filter(r=>r.empty===true).length;
+  const parts=["A pass requires both correct files and completion within budget."];
+  if(limitRows.length && limitRows.every(r=>typeof r.correct==="boolean"))
+    parts.push(limitCorrect+" of "+limitRows.length+" limit-exceeded trials had correct files.");
+  if(wrongRows.length && wrongRows.every(r=>typeof r.empty==="boolean"))
+    parts.push(emptyRows+" of "+wrongRows.length+" wrong-answer trials returned no content.");
+  note.append(" · "+parts.join(" "));
+}
+function formatVerdict(r){
+  if(r.outcome==="passed") return "Passed";
+  const label=r.outcome==="limit_exceeded" ? "Limit exceeded" :
+    r.outcome==="wrong_answer" ? "Wrong answer" :
+    r.outcome.replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
+  const details=[];
+  if(r.empty===true) details.push("no output");
+  if(r.changed===false) details.push("unchanged files");
+  if(r.correct===true) details.push("correct files");
+  else if(r.correct===false && r.empty!==true) details.push("incorrect files");
+  if(details.length===0 && r.reason && r.reason!==r.outcome) details.push(r.reason.replaceAll("_"," "));
+  return details.length ? label+" · "+details.join(", ") : label;
+}
 const tasks=[...new Set(trials.map(r=>r.task))].sort();
 const rows=(task,arm)=>trials.filter(x=>x.task===task && x.arm===arm).sort((a,b)=>a.repeat-b.repeat);
 const count=(task,arm)=>rows(task,arm).filter(x=>x.outcome==="passed").length;
@@ -152,9 +179,7 @@ function inspect(){
   add(pane,"h3",labels[arm]+" · "+task.split("/")[1]);
   for(const r of rows(task,arm)){
     const line=add(pane,"p",undefined,"line");add(line,"span","Repeat "+r.repeat);
-    const verdict = r.outcome==="limit_exceeded" ? "Call limit · correct files" :
-      r.outcome==="wrong_answer" ? "No output · unchanged files" : "Passed";
-    add(line,"strong",verdict);
+    add(line,"strong",formatVerdict(r));
   }
   if(task===excerpt.trial.task&&arm===excerpt.trial.arm){
     add(pane,"small","Reviewed excerpt · repeat "+excerpt.trial.repeat+" · truncated");

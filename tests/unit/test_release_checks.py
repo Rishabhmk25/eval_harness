@@ -30,3 +30,8 @@ def test_offline_dashboard_embeds_safe_data(tmp_path):
     assert "__BUNDLE__" not in html
     assert "</script><script>unsafe()" not in html
     assert "coding/atomic_export" in html and "unsafe()" in html
+    assert "Call limit · correct files" not in html
+    assert "No output · unchanged files" not in html
+    assert "All eight ReAct trials stopped at the call limit" not in html
+    assert "formatVerdict(r)" in html
+    assert '"correct": true' in html and '"empty": true' in html

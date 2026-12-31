@@ -37,9 +37,29 @@ def render_app(
     demo = load_bundle(bundle_path)
     if demo.get("synthetic") is not True:
         raise ValueError("Expected synthetic examples")
+    trials = json.loads((DEFAULT_BUNDLE / "trials.json").read_text())
+    diagnostics_path = Path("results/output_limit/trials.json")
+    if diagnostics_path.exists():
+        run_id = DEFAULT_BUNDLE.name
+        by_key = {
+            (row["arm"], row["task"], row["repeat"]): row
+            for row in json.loads(diagnostics_path.read_text()).get(run_id, [])
+        }
+        diag_fields = ("correct", "within_budget", "changed", "empty", "reason", "finish")
+        trials = [
+            {
+                **row,
+                **{
+                    k: by_key[(row["arm"], row["task"], row["repeat"])][k]
+                    for k in diag_fields
+                    if k in by_key.get((row["arm"], row["task"], row["repeat"]), {})
+                },
+            }
+            for row in trials
+        ]
     data = {
         "scores": verify_bundle(),
-        "trials": json.loads((DEFAULT_BUNDLE / "trials.json").read_text()),
+        "trials": trials,
         "excerpt": load_bundle(DEFAULT_BUNDLE / "trace.json"),
         "examples": demo["examples"],
     }

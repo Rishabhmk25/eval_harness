@@ -8,7 +8,7 @@
 
 ## Output limit follow-up
 
-**Doubling the output limit reversed the order of the primary scores.** The number of correct ReAct patches stayed at 30, but eight still stopped at the ten-call limit. Direct returned six more answers and all six passed. The difference in scores depends on the stopping rules and how much output the provider allows.
+**Direct went from 18 to 24 passes when the output limit doubled.** All six new successes came from two tasks (`atomic_export` and `cache_scope`) that each needed more than 14,000 completion tokens. ReAct stayed at 22 within-budget passes, with all 30 patches passing grading and eight still stopping at the ten-call limit. Both paired 95% intervals include zero.
 
 ![Budget-compliant passes, correct patches at the call limit, and empty replies for the two runs](results/output_limit/outcomes.svg)
 
@@ -88,7 +88,7 @@ Each cell counts within-budget passes in three repeats. The difference uses **Di
 
 ### Regrading the original submissions
 
-The saved `record.json` and `grade.json` agree on all eight limit outcomes. We also checked all 60 original output directories in fresh Docker graders against the original task digests and test inventories. All 60 grader verdicts matched. This checks the final files independently of the agent trajectory.
+The saved `record.json` and `grade.json` agree on all eight limit outcomes. We also checked all 60 original output directories in fresh Docker graders against the original task digests and test inventories using [regrade_outputs.py](scripts/regrade_outputs.py). All 60 grader verdicts matched. This checks the final files independently of the agent trajectory.
 
 | ReAct task | Repeats stopped at call ten | Correct among those stopped | Within-budget passes on the task |
 | --- | --- | ---: | ---: |
