@@ -1,0 +1,6 @@
+id: data_deltas
+split: development
+prompt: >-
+  Repair data_deltas.py. increments(readings) yields changes between consecutive valid nonnegative meter readings. Skip None without resetting the previous value. A decrease means a reset to zero, so emit the new reading. Preserve zero deltas and process the input lazily in one pass. Edit only data_deltas.py.
+output_files: [data_deltas.py]
+scorer: pytest

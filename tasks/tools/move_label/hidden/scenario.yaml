@@ -1,0 +1,22 @@
+category: workflow
+initial:
+  staging: release-17
+  audit: 1
+expected:
+  published: release-17
+  audit: 1
+answer: done
+accepted:
+- - - get_value
+    - key: staging
+  - - set_value
+    - key: published
+      value: release-17
+  - - delete_value
+    - key: staging
+rejected:
+- - delete_value
+  - key: staging
+- - set_value
+  - key: published
+    value: release-17

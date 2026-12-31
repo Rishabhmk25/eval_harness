@@ -30,6 +30,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command")
 
+    export = sub.add_parser("export", help="Build a sanitized B1 bundle for review.")
+    export.add_argument("run_id")
+    export.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    export.add_argument(
+        "--publish-reviewed",
+        action="store_true",
+        help="Publish the matching four files after manual review.",
+    )
+
     p_plan = sub.add_parser("plan", help="Resolve an experiment YAML and print cost estimates.")
     p_plan.add_argument("experiment", type=Path)
     p_plan.add_argument("--concurrency", type=int, default=None)
@@ -100,6 +109,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     try:
+        if args.command == "export":
+            from harness.export import export_run
+
+            try:
+                print(
+                    export_run(args.run_id, runs_dir=args.runs_dir, publish=args.publish_reviewed)
+                )
+            except Exception:
+                # Input exceptions can contain private paths, arbitrary keys and provider text.
+                print("Export refused. Check the frozen plan, run records and review destination.")
+                return 1
+            return 0
+
         if args.command == "plan":
             manifest = plan_experiment(
                 args.experiment,

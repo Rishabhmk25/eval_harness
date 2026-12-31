@@ -1,0 +1,13 @@
+category: argument
+initial: {}
+expected:
+  ttl_seconds: 4500
+answer: done
+accepted:
+- - - set_value
+    - key: ttl_seconds
+      value: 4500
+rejected:
+- - set_value
+  - key: ttl_seconds
+    value: 75

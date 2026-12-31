@@ -1,0 +1,6 @@
+id: weekday_mask
+split: development
+scorer: tools
+output_files: []
+prompt: Set weekdays to an array of ISO weekday numbers for Monday and Friday in that
+  order. Use only the requested calls, once per operation. Reply with done exactly.

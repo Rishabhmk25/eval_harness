@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 
 from harness.types import AgentResult, PublicTask, TrialContext, Usage
@@ -12,6 +13,25 @@ DIRECT_CAPABILITIES: dict[str, bool] = {
     "iterative_tools": False,
     "single_call": True,
 }
+
+_FENCE_RE = re.compile(r"```(?:json)?\s*\n(.*?)\n```", re.DOTALL | re.IGNORECASE)
+
+
+def _extract_json_object(raw_content: str) -> dict[str, object]:
+    """Parse a JSON object directly or from the first markdown code fence."""
+    candidates = [raw_content.strip()]
+    for match in _FENCE_RE.finditer(raw_content):
+        candidates.append(match.group(1).strip())
+    for candidate in candidates:
+        if not candidate:
+            continue
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    return {}
 
 
 @dataclass(frozen=True)
@@ -47,16 +67,12 @@ class DirectAdapter:
         )
         raw_content = reply.message.get("content") or ""
         manifest: dict[str, str] = {}
-        try:
-            parsed = json.loads(raw_content)
-        except json.JSONDecodeError:
-            parsed = {}
-        if isinstance(parsed, dict):
-            for path in task.output_files:
-                value = parsed.get(path)
-                if isinstance(value, str):
-                    ctx.sandbox.write_file(path, value)
-                    manifest[path] = "sha256:" + hashlib.sha256(value.encode("utf-8")).hexdigest()
+        parsed = _extract_json_object(raw_content) if isinstance(raw_content, str) else {}
+        for path in task.output_files:
+            value = parsed.get(path)
+            if isinstance(value, str):
+                ctx.sandbox.write_file(path, value)
+                manifest[path] = "sha256:" + hashlib.sha256(value.encode("utf-8")).hexdigest()
 
         return AgentResult(
             final_answer=raw_content if isinstance(raw_content, str) else None,

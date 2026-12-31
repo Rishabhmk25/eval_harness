@@ -1,0 +1,19 @@
+category: argument
+initial: {}
+expected:
+  weekdays:
+  - 1
+  - 5
+answer: done
+accepted:
+- - - set_value
+    - key: weekdays
+      value:
+      - 1
+      - 5
+rejected:
+- - set_value
+  - key: weekdays
+    value:
+    - '1'
+    - '5'

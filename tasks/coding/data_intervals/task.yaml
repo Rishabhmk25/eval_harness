@@ -1,0 +1,6 @@
+id: data_intervals
+split: development
+prompt: >-
+  Repair data_intervals.py. merge_windows(windows) returns sorted tuples for the union of half-open integer intervals. Merge touching or overlapping windows, discard empty or reversed ones and preserve the input. Edit only data_intervals.py.
+output_files: [data_intervals.py]
+scorer: pytest

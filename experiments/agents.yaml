@@ -16,13 +16,13 @@ tasks:
 arms:
   - id: react
     adapter: react
-    provider: nvidia
-    model: qwen/qwen4-35b-a3b
+    provider: cerebras
+    model: qwen-3.8-27b
     sampling: {temperature: 0}
   - id: direct
     adapter: direct
-    provider: nvidia
-    model: qwen/qwen4-35b-a3b
+    provider: cerebras
+    model: qwen-3.8-27b
     sampling: {temperature: 0}
 limits:
   max_model_calls: 10

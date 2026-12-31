@@ -1,0 +1,5 @@
+[
+  "hidden.test_hidden::test_interpolation",
+  "hidden.test_hidden::test_bounds",
+  "hidden.test_hidden::test_bad"
+]

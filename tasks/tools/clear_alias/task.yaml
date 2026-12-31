@@ -1,0 +1,6 @@
+id: clear_alias
+split: development
+scorer: tools
+output_files: []
+prompt: Set alias to JSON null. Keep the key present. Use only the requested calls,
+  once per operation. Reply with done exactly.

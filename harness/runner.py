@@ -22,6 +22,7 @@ from harness.planner import ExperimentManifest, PlannedTrial
 from harness.ratelimit import DailyQuotaExceeded
 from harness.sandbox import ContainerSandbox, DockerError, ResourceLabels
 from harness.scorers.coding import InvalidSubmission, _read_regular_tree, collect_submission
+from harness.scorers.tools import ToolSession
 from harness.types import (
     LLM,
     Adapter,
@@ -159,6 +160,7 @@ def classify_attempt(execution: AttemptExecution) -> Attempt:
 
 class _RunnerTrialContext:
     def __init__(self, sandbox: ContainerSandbox, llm: LLM) -> None:
+        self.invoke_tool: Callable[[str, str, dict[str, Any]], dict[str, Any]] | None = None
         self.sandbox = sandbox
         self.llm = llm
         self.emit_event: Callable[[Event], None] | None = None
@@ -204,10 +206,15 @@ def run_single_attempt(
         writer.stage(stage)
     try:
         starter = _read_regular_tree(task_dir / "starter")
-        public = task.to_public(limits=limits)
+        session = ToolSession(task_dir) if task.scorer == "tools" else None
+        public = task.to_public(
+            limits=limits, public_tools=tuple(session.schemas) if session else ()
+        )
         with agent_factory(identity.to_labels()) as agent:
             agent.stage_files(starter)
             ctx = _RunnerTrialContext(agent, llm)
+            if session:
+                ctx.invoke_tool = session.invoke_tool
             if writer:
                 ctx.emit_event = writer.event
                 ctx.attempt_key = identity.attempt_key
@@ -260,7 +267,11 @@ def run_single_attempt(
             if writer:
                 writer.stage(stage)
             try:
-                grade = scorer.score(task, submission)
+                grade = (
+                    session.grade(submission.final_answer)
+                    if session
+                    else scorer.score(task, submission)
+                )
             except OSError as exc:
                 # A failed diagnostic grade cannot replace an earlier solver limit.
                 infra = message = type(exc).__name__

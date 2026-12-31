@@ -1,0 +1,6 @@
+id: api_bearer
+split: development
+prompt: >-
+  Repair api_bearer.py. parse_auth(value) returns a bearer token preserving case, or None for invalid authorization. Match Bearer case-insensitively in ASCII with one or more spaces. Tokens use ASCII letters, digits and -._~+/ with optional trailing = padding. Reject surrounding whitespace and extra credentials. Edit only api_bearer.py.
+output_files: [api_bearer.py]
+scorer: pytest

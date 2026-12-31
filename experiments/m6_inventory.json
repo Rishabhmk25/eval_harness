@@ -1,0 +1,41 @@
+{
+  "coding": {
+    "api_bearer": "3fa15953fb6eafb9f350a8db9de42372af54e154cbe9e9613d2545104f6757b1",
+    "api_headers": "efe709f92e4dad7ec829a1e270b9ae26088f1f94db984380fdc40ee704f7afeb",
+    "api_patch": "dbb3c55b56b347ce7d19ebfa5e16cd86c2b2d6e382ac81199917adc6ac9b4a2c",
+    "api_query": "35281177249e62eae2d9a959a205b9aaa9ecbc3f8c22440fd741b1571babe906",
+    "api_ranges": "55849475cd79f96608469595bdb219d1578d7a92c95a260a236e803015fea54a",
+    "atomic_export": "28f21400a8f7bd5a19cf082b4b69b5eed0c5813bec2244c1a337f1149042fc2a",
+    "cache_scope": "4bbafa4fd582e891d11bc2fae68ffdb8ed5c0389ac38f153c1f661dc13491df9",
+    "config_layers": "a9787046fcf0a578a1431091922efd884cd8d4096aeebd48e7a2bf06b8ddd18c",
+    "cursor_pages": "00336daa80fd2de240f477719cebfa915b5480c7b8e47a20cc178c938eb87968",
+    "data_csv": "477db25ab50c7b0f455468fa0c7e8e1e482f4fed511d84dd231f58def4673782",
+    "data_deltas": "929da19653a0bc38c9bc2286fa0b2073c7525983d0bee0c51b05eeb9a89554a0",
+    "data_intervals": "f7974bd5821a2dbcdd6903bc48c763b36a2cad9fda7e0687941118c5293fe3f3",
+    "data_pivot": "dcc87d7b769ff44f0b4acadc8f88fdb0f008b271facc0cc144c0cc3f90e70efd",
+    "data_quantiles": "de6fff0eb236a5913469c2239cc4a1a7842c1726af19fffcb524926cfb6d6764",
+    "decimal_totals": "462632a5e14304aa71eb562fee3b117b035f213d2b8e0de31f9428d81abacf9b",
+    "join_orders": "4a4c671de409667087699ea5d13cb75f0519091586a64ee73fee4465400e6cbf",
+    "retry_policy": "dd57e3994ab0bc8ce8eb17289f6eb0a3ead7de867b8830437aa234b38c03fa51",
+    "stable_rank": "3c7a130699bec8dd3122365ce5c9727255f4a6d7d5c007b89095bde35734bdfd",
+    "stream_records": "888679fca225f119d31c42ed9379a3c494dbad5b5cc84e4823038917ac768b71",
+    "time_windows": "111d438c8a5a1a2669f27d341bc42c0958262452a16f5cd3e0cacd8a69037783"
+  },
+  "tools": {
+    "archive_ticket": "806faaa732cfe3b12d770c387946c7a4c5b2628bf3a5478027f6d07a0a95bb55",
+    "clear_alias": "c33dfeb7faafbf2829271bf3ff84c0e7684d30724cf7b5dfa967cb9a025eef07",
+    "elapsed_seconds": "666407bda04a1e9cb0fe4f7bbbfc03e1d465f415e115adeeee563c6dc378d56a",
+    "fallback_region": "80f8fcb8b147a809a94fb4ce5d43d24b174980b42804a3bfbe63ee086d99797b",
+    "map_center": "cd39185391b4b739530470dfd6ee583110a0e2b0dd15c66802acb7f763c76aeb",
+    "move_label": "828b9f821de113353a5c3b6e995168226a72646cf8deb1d6e449c4103bc96ddd",
+    "priority_list": "d4096cb178f7d42c5aacde966dea130a8d0f23a8005b7580f3dfae8ab19b0abc",
+    "quiet_mode": "8a290cdbaae28dae927ca41a65abb5b2e06f08356f0d9b810a67703153f0bc37",
+    "restock": "c6bfa2e59205a017caffcdc0ec64678335813a26f680f08f8905163f13012d99",
+    "retire_draft": "453da211e1d1f3591d8c22167372ee09e8401c51cc02556074413a22ad6d41d9",
+    "route_code": "19747d0edd227111f418a7e9a0698d1ca149a1fe8f12b5a3d5610c715e245590",
+    "shipping_zone": "c996cacff1f69bdfaf504ceb36fbe69187e1dc9146045eb38badd9388138d5b0",
+    "swap_bins": "95523d79d82197f95ec9c8ba15d4e07c47acbe3fa1bbfd2877f744e3892e80f7",
+    "weekday_mask": "4f3ba9e45d699c758745bbd271b848b011810c7ba560c9574e34ace3574f7ab4",
+    "zero_delay": "b9b49457b1009ceeddfcdde28960926aed1f01891d99173d1ecea750360c0c9e"
+  }
+}

@@ -1,0 +1,13 @@
+category: argument
+initial: {}
+expected:
+  depot: '0042'
+answer: done
+accepted:
+- - - set_value
+    - key: depot
+      value: '0042'
+rejected:
+- - set_value
+  - key: depot
+    value: 42

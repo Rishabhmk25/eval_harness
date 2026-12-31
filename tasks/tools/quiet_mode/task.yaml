@@ -1,0 +1,6 @@
+id: quiet_mode
+split: development
+scorer: tools
+output_files: []
+prompt: Turn off notifications by setting alerts.enabled to a JSON boolean. Use only
+  the requested calls, once per operation. Reply with done exactly.

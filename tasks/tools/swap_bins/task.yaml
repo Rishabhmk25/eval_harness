@@ -1,0 +1,6 @@
+id: swap_bins
+split: development
+scorer: tools
+output_files: []
+prompt: Read left and right in either order before swapping their values. Write left
+  then right. Use only the requested calls, once per operation. Reply with done exactly.

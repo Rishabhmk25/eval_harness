@@ -1,0 +1,6 @@
+id: elapsed_seconds
+split: development
+scorer: tools
+output_files: []
+prompt: Set ttl_seconds to the integer number of seconds in 1 hour 15 minutes. Use
+  only the requested calls, once per operation. Reply with done exactly.

@@ -89,6 +89,7 @@ def _dispatch_tool(
     raw_args: Any,
     ctx: TrialContext,
     *,
+    call_id: str,
     default_timeout_s: float,
     written: dict[str, str],
 ) -> tuple[str, bool]:
@@ -107,6 +108,10 @@ def _dispatch_tool(
         return "error: tool arguments must decode to an object", True
 
     try:
+        invoke = getattr(ctx, "invoke_tool", None)
+        if invoke:
+            response = invoke(call_id, name, args)
+            return json.dumps(response, sort_keys=True), not response.get("ok", False)
         if name == "read_file":
             path = args.get("path")
             if not isinstance(path, str) or not path:
@@ -174,10 +179,17 @@ class ReActAdapter:
         max_tokens = task.limits.max_tokens if task.limits is not None else self.config.max_tokens
 
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": self.config.system_prompt},
+            {
+                "role": "system",
+                "content": "Use the scenario tools in the requested order."
+                if getattr(ctx, "invoke_tool", None)
+                else self.config.system_prompt,
+            },
             {"role": "user", "content": task.prompt},
         ]
-        tools = list(REACT_TOOLS) + list(task.public_tools)
+        tools = ([] if getattr(ctx, "invoke_tool", None) else list(REACT_TOOLS)) + list(
+            task.public_tools
+        )
 
         emit_event = getattr(ctx, "emit_event", None)
         attempt_key = getattr(ctx, "attempt_key", None) or self.attempt_key
@@ -268,6 +280,7 @@ class ReActAdapter:
                     name,
                     raw_args,
                     ctx,
+                    call_id=tc_id,
                     default_timeout_s=self.config.default_command_timeout_s,
                     written=written,
                 )

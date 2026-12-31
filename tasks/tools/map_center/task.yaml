@@ -1,0 +1,6 @@
+id: map_center
+split: development
+scorer: tools
+output_files: []
+prompt: Set center to a JSON object with numeric lat 35 and lon -120. Use only the
+  requested calls, once per operation. Reply with done exactly.

@@ -16,6 +16,7 @@ from harness.scorers.coding import (
     invoke_grader,
     verify_report,
 )
+from harness.scorers.tools import ToolSession
 from harness.tasks import load_pack, load_task
 from harness.types import Submission, Task
 
@@ -54,9 +55,7 @@ def _run_overlay(
     if not files:
         raise PackValidationError(f"Missing control overlay files in {overlay_dir}")
     declared = set(task.output_files)
-    submission = Submission(
-        files={k: v.decode("utf-8") for k, v in files.items() if k in declared}
-    )
+    submission = Submission(files={k: v.decode("utf-8") for k, v in files.items() if k in declared})
     grader = ContainerSandbox(
         ContainerConfig(
             image="eval-harness-grader:base",
@@ -84,6 +83,24 @@ def _run_overlay(
     return ids, grade.correctness is True, grade.reason
 
 
+def validate_tool_controls(directory: Path) -> int:
+    """Exercise each trusted trace on a new service with identical success claims."""
+    spec = ToolSession(directory).spec
+    if not spec["accepted"] or not spec["rejected"]:
+        raise PackValidationError(f"Missing controls for {directory.name}")
+    controls = [(calls, True) for calls in spec["accepted"]]
+    controls.extend([(spec["rejected"], False), ([], False)])
+    for calls, expected in controls:
+        session = ToolSession(directory)
+        for index, (name, args) in enumerate(calls):
+            session.invoke_tool(str(index), name, args)
+        if session.grade(spec["answer"]).correctness is not expected:
+            raise PackValidationError(f"Unexpected tool control result for {directory.name}")
+        if session.grade("incorrect").correctness:
+            raise PackValidationError(f"Wrong answer accepted for {directory.name}")
+    return len(controls)
+
+
 def validate_task(
     task_dir: Path,
     *,
@@ -95,13 +112,9 @@ def validate_task(
         task, task_dir, task_dir / "solution", timeout_s=timeout_s
     )
     if not ref_ok:
-        raise PackValidationError(
-            f"Reference failed for {task.task_key}: {ref_reason}"
-        )
+        raise PackValidationError(f"Reference failed for {task.task_key}: {ref_reason}")
 
-    stub_ids, stub_ok, _ = _run_overlay(
-        task, task_dir, task_dir / "starter", timeout_s=timeout_s
-    )
+    stub_ids, stub_ok, _ = _run_overlay(task, task_dir, task_dir / "starter", timeout_s=timeout_s)
     if stub_ok:
         raise PackValidationError(f"Starter unexpectedly passed for {task.task_key}")
     if stub_ids != ref_ids:
@@ -143,17 +156,17 @@ def validate_pack(
     results: list[TaskControlResult] = []
     for task in tasks:
         task_dir = pack_dir / task.id
+        if task.scorer == "tools":
+            validate_tool_controls(task_dir)
+            results.append(TaskControlResult(task.task_key, task.task_digest, (), True, True, True))
+            continue
         first = validate_task(task_dir, timeout_s=timeout_s)
         if repeat_check:
             second = validate_task(task_dir, timeout_s=timeout_s)
             if first.expected_tests != second.expected_tests:
-                raise PackValidationError(
-                    f"Unstable test inventory detected for {task.task_key}"
-                )
+                raise PackValidationError(f"Unstable test inventory detected for {task.task_key}")
             if first.task_digest != second.task_digest:
-                raise PackValidationError(
-                    f"Unstable task digest detected for {task.task_key}"
-                )
+                raise PackValidationError(f"Unstable task digest detected for {task.task_key}")
         if write_inventory:
             (task_dir / "expected_tests.json").write_text(
                 json.dumps(list(first.expected_tests), indent=2) + "\n",

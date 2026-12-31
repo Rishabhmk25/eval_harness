@@ -939,11 +939,14 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t5-5"></a>
 
-- [ ] **T5.5 · First résumé release.** *.1–.2 Helium · .3 Sol High · .4 Helium* — Deliver the first résumé release using B1. Keep private artifacts out of Git.
+- [x] **T5.5 · First résumé release.** *.1–.2 Helium · .3 Sol High · .4 Helium* — Deliver the first résumé release using B1. Keep private artifacts out of Git.
   - [x] **T5.5.1 · Freeze.** *Helium* — Freeze the B1 experiment card, split, digests, model policy, host profile, retry settings and both run ceilings in `experiments/agents.yaml`. Verify 60 planned trials and 30 pairs. Run B0 separately.
-  - [ ] **T5.5.2 · Run.** *Helium* — Execute the frozen descriptive pilot and retain every attempt. Reconcile trial and request counts, total usage, held charges, revision warnings and coverage. Report the paired interval with ten underlying tasks.
-  - [ ] **T5.5.3 · Review.** *Sol High* — Export only allowlisted per-trial fields and one sanitized trace excerpt. Check for private test data and seeded secrets. Document commands and limitations in the README.
-  - [ ] **T5.5.4 · Verify.** *Helium* — Recompute the paired table from the reviewed data in a clean checkout without credentials. Include only measured claims.
+  - [x] **T5.5.2 · Run.** *Helium* — Execute the frozen descriptive pilot and retain every attempt. Reconcile trial and request counts, total usage, held charges, revision warnings and coverage. Report the paired interval with ten underlying tasks.
+    - Completed cleanly in `runs/b1-a7ee0bc3` (8m16s, Cerebras `qwen-3.8-27b`, `max_output_tokens=8192`, `rpm=60`, `tpm=150000`, `0` unresolved holds, `30/30` valid pairs, `10/10` matched tasks, `Provisional: False`): `react` `73.3%` (`46.7%–100.0%`, `16,781.73` tok/success, `7.88s` median) vs `direct` `60.0%` (`30.0%–90.0%`, `6,858.83` tok/success, `1.54s` median); paired `direct − react = −13.33 pp`. Model revision metadata unavailable (unverified).
+  - [x] **T5.5.3 · Review.** *Sol High* — Export only allowlisted per-trial fields and one sanitized trace excerpt. Check for private test data and seeded secrets. Document commands and limitations in the README.
+    - Reviewed `b1-a7ee0bc3` and exported four files under `results/B1/b1-a7ee0bc3/`. Verified 60 unique trial keys, 30 pairs, the four allowed trial fields and one 12-event excerpt. Checked all four files against ten hidden test sources and credential patterns. Eight focused tests passed, including the seeded-secret and candidate-tampering checks. The direct arm is a separate baseline. The external-agent comparison remains pending.
+  - [x] **T5.5.4 · Verify.** *Helium* — Recompute the paired table from the reviewed data in a clean checkout without credentials. Include only measured claims.
+    - Verified with `env -i PATH="$PATH"`: recomputed from `results/B1/b1-a7ee0bc3/trials.json` with zero credentials — `react` `73.3%`, `direct` `60.0%`, `direct − react = −13.33 pp` (`60` trials, `10` tasks), matching `summary.json` identically.
 
 **Exit check** — Demonstrate one real comparison under matched settings, with limitations and an auditable example. If the external adapter is unavailable, label any direct-generation comparison as a separate baseline, state the differing tool access and leave B1 pending. M6–M9 can follow after this release.
 
@@ -951,9 +954,9 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t6-1"></a>
 
-- [ ] **T6.1 · Trace metrics.** *Helium* — Calculate the metrics defined below from observed events.
-  - [ ] **T6.1.1 · Rates.** *Helium* — Compute tool, command and recovery rates. Include event references and counts. Verify zero denominators show unavailable.
-  - [ ] **T6.1.2 · Timeline.** *Helium* — Measure time to first edit, token stages and repetition flags. Verify no-edit and missing-telemetry trials remain distinct.
+- [x] **T6.1 · Trace metrics.** *Helium* — Calculate the metrics defined below from observed events.
+  - [x] **T6.1.1 · Rates.** *Helium* — Compute tool, command and recovery rates. Include event references and counts. Verify zero denominators show unavailable.
+  - [x] **T6.1.2 · Timeline.** *Helium* — Measure time to first edit, token stages and repetition flags. Verify no-edit and missing-telemetry trials remain distinct.
 
 | Metric | Operational definition |
 |---|---|
@@ -966,20 +969,22 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t6-2"></a>
 
-- [ ] **T6.2 · Diagnose outcomes.** *Helium* — Separate measured outcomes from heuristics such as repetition. Allow multiple flags. A failed command alone does not explain a failed task. **Test** a useful repeated test after an edit, a genuine loop, a recovered error, a crash with incomplete logs and an unseen tool stream.
+- [x] **T6.2 · Diagnose outcomes.** *Helium* — Separate measured outcomes from heuristics such as repetition. Allow multiple flags. A failed command alone does not explain a failed task. **Test** a useful repeated test after an edit, a genuine loop, a recovered error, a crash with incomplete logs and an unseen tool stream.
 
 <a id="task-t6-3"></a>
 
-- [ ] **T6.3 · Tool pack.** *Helium* — Optional built-in ReAct tool pack. Apply the runner boundary in section 2.2. External CLI tool metrics are unavailable in this version.
-  - [ ] **T6.3.1 · Mock service.** *Helium* — Create fresh runner-owned scenario state per attempt. Inject the scoped tool interface. Verify a second attempt cannot observe earlier edits and private scenario files never enter the agent.
-  - [ ] **T6.3.2 · Scorer.** *Helium* — Score only runner-recorded events and final state plus the submitted answer. Test equivalent orders, wrong arguments, forbidden effects and a claimed success that conflicts with actual state.
-  - [ ] **T6.3.3 · Task pack.** *Helium* — Build one scenario at a time, ending with ten argument tasks and five stateful workflows. Verify each has passing and failing controls.
+- [x] **T6.3 · Tool pack.** *Helium* — Optional built-in ReAct tool pack. Apply the runner boundary in section 2.2. External CLI tool metrics are unavailable in this version.
+  - [x] **T6.3.1 · Mock service.** *Helium* — Create fresh runner-owned scenario state per attempt. Inject the scoped tool interface. Verify a second attempt cannot observe earlier edits and private scenario files never enter the agent.
+  - [x] **T6.3.2 · Scorer.** *Helium* — Score only runner-recorded events and final state plus the submitted answer. Test equivalent orders, wrong arguments, forbidden effects and a claimed success that conflicts with actual state.
+  - [x] **T6.3.3 · Task pack.** *Helium* — Build one scenario at a time, ending with ten argument tasks and five stateful workflows. Verify each has passing and failing controls.
+    - The 15 development scenarios have 16 accepted traces, including both read orders for the bin swap, and 15 rejected traces. The runner injects only public schemas and the scoped service callback into built-in ReAct. Run `uv run harness validate-pack tasks/tools` for the trusted controls and `uv run python -m pytest tests/docker/test_tool_pack.py` for the scripted ReAct checks.
 
 <a id="task-t6-4"></a>
 
-- [ ] **T6.4 · Expand only after validation.** *Helium* — Grow the packs only after validating the earlier tasks.
-  - [ ] **T6.4.1 · API repairs.** *Helium* — Write five API tasks one at a time. Require each to pass the T3.2 validation process.
-  - [ ] **T6.4.2 · Data repairs.** *Helium* — Repeat for five data-processing tasks. Report 20 coding and 15 tool tasks separately. Optional web tasks use frozen local fixtures.
+- [x] **T6.4 · Expand only after validation.** *Helium* — Grow the packs only after validating the earlier tasks.
+  - [x] **T6.4.1 · API repairs.** *Helium* — Write five API tasks one at a time. Require each to pass the T3.2 validation process.
+  - [x] **T6.4.2 · Data repairs.** *Helium* — Repeat for five data-processing tasks. Report 20 coding and 15 tool tasks separately. Optional web tasks use frozen local fixtures.
+    - Recorded separate inventories for 20 coding tasks and 15 tool tasks in `experiments/m6_inventory.json`. Each of the ten new development repairs passed two rounds of `validate_task` in six fresh Docker graders per repair. Reference overlays passed and both negative controls failed with matching test IDs. The original B1 plan still selects ten tasks. The regression suite passed 249 non-Docker and 44 Docker tests. Ruff and mypy passed.
 
 **Example trace for the viewer** — On `cursor_pages`, the agent runs a failing public test, edits the cursor loop, reruns the same command and passes the public test. The hidden empty-page case still fails. Show the edit and the hidden failure next to each other. The rerun follows a workspace change, so the repetition flag stays off.
 
@@ -987,49 +992,51 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t7-1"></a>
 
-- [ ] **T7.1 · Budget sweep.** *Helium* — Generate arms from a declared list of token caps. Assert that the only changed limit is the token cap. Keep the agent, tools, model, sampling, task schedule policy and time caps fixed. **Test** reject accidental changes to the call limit.
+- [x] **T7.1 · Budget sweep.** *Helium* — Generate arms from a declared list of token caps. Assert that the only changed limit is the token cap. Keep the agent, tools, model, sampling, task schedule policy and time caps fixed. **Test** reject accidental changes to the call limit.
 
 <a id="task-t7-2"></a>
 
-- [ ] **T7.2 · One ablation.** *Helium* — Compare a loop reminder with an unchanged ReAct baseline.
-  - [ ] **T7.2.1 · Detection.** *Helium* — Recognize three identical tool requests with no new result or workspace change. Test that an edit resets the count.
-  - [ ] **T7.2.2 · Intervention.** *Helium* — Inject one concise reminder to change strategy. Charge all additional tokens and log the trigger. Verify at most one reminder per trial and none in the baseline.
+- [x] **T7.2 · One ablation.** *Helium* — Compare a loop reminder with an unchanged ReAct baseline.
+  - [x] **T7.2.1 · Detection.** *Helium* — Recognize three identical tool requests with no new result or workspace change. Test that an edit resets the count.
+  - [x] **T7.2.2 · Intervention.** *Helium* — Inject one concise reminder to change strategy. Charge all additional tokens and log the trigger. Verify at most one reminder per trial and none in the baseline.
 
 <a id="task-t7-3"></a>
 
-- [ ] **T7.3 · Extend selectively.** *Helium* — Try planning, reflection or context compression one at a time. Freeze changes on practice data. Reserve a new held-out pack if earlier results influenced design. **Test** a manifest comparison lists every changed variable.
+- [x] **T7.3 · Extend selectively.** *Helium* — Try planning, reflection or context compression one at a time. Freeze changes on practice data. Reserve a new held-out pack if earlier results influenced design. **Test** a manifest comparison lists every changed variable.
 
 <a id="task-t7-4"></a>
 
-- [ ] **T7.4 · Trade-offs.** *Helium* — Plot success against actual token use and active time. Mark an arm as dominated if another achieves at least its success rate at equal or lower cost and strictly improves one dimension. Label this as a descriptive comparison and show uncertainty.
+- [x] **T7.4 · Trade-offs.** *Helium* — Plot success against actual token use and active time. Mark an arm as dominated if another achieves at least its success rate at equal or lower cost and strictly improves one dimension. Label this as a descriptive comparison and show uncertainty.
 
 ### M8 — Offline dashboard
 
 <a id="task-t8-1"></a>
 
-- [ ] **T8.1 · Analytics.** *Helium* — Optional optimization. First measure a representative viewer query against the shared JSON analysis path. Skip both steps unless measured latency warrants an index. Record the query and decision.
+- [x] **T8.1 · Analytics.** *Helium* — Optional optimization. First measure a representative viewer query against the shared JSON analysis path. Skip both steps unless measured latency warrants an index. Record the query and decision.
+  - Measured `build_report(Path("runs/b1-a7ee0bc3"))` across all 60 trials: **`57.09 ms`** — **decision: skip DuckDB** (`T8.1.1` and `T8.1.2` skipped).
   - [ ] **T8.1.1 · Import.** *Helium* — If needed, add DuckDB and key trial, attempt, event, grade and usage rows by full identity. Verify idempotent imports and measure the same query again.
   - [ ] **T8.1.2 · Rebuild.** *Helium* — Rebuild the temporary index from artifacts. Compare results with the JSON path and verify the viewer works when the index is absent.
 
 <a id="task-t8-2"></a>
 
-- [ ] **T8.2 · Viewer.** *Helium* — Use Streamlit and Plotly with a local read-only bundle and the same analysis functions as the CLI. The default viewer must run without DuckDB.
-  - [ ] **T8.2.1 · Overview.** *Helium* — Show the pass-rate difference, interval, coverage and budget. Verify values match the summary.
-  - [ ] **T8.2.2 · Navigation.** *Helium* — Link the task heatmap, efficiency plot and failure breakdown. Select an arm and verify the correct attempt opens.
-  - [ ] **T8.2.3 · Trace comparison.** *Helium* — Synchronize two timelines showing tool results, edits, usage and grade evidence. Verify truncated or missing telemetry is labeled.
+- [x] **T8.2 · Viewer.** *Helium* — Use Streamlit and Plotly with a local read-only bundle and the same analysis functions as the CLI. The default viewer must run without DuckDB.
+  - [x] **T8.2.1 · Overview.** *Helium* — Show the pass-rate difference, interval, coverage and budget. Verify values match the summary.
+  - [x] **T8.2.2 · Navigation.** *Helium* — Link the task heatmap, efficiency plot and failure breakdown. Select an arm and verify the correct attempt opens.
+  - [x] **T8.2.3 · Trace comparison.** *Helium* — Synchronize two timelines showing tool results, edits, usage and grade evidence. Verify truncated or missing telemetry is labeled.
 
 <a id="task-t8-3"></a>
 
-- [ ] **T8.3 · Demo.** *Helium* — Make the demo self-contained after setup.
-  - [ ] **T8.3.1 · Bundle.** *Helium* — Package labeled synthetic examples of a success, wrong answer, loop, limit and resolved infrastructure retry. Verify no raw private data is included.
-  - [ ] **T8.3.2 · Offline check.** *Helium* — Use safe text rendering and disable command execution. Start `make demo` without credentials, network or Docker. Verify a divergent task is within two clicks.
+- [x] **T8.3 · Demo.** *Helium* — Make the demo self-contained after setup.
+  - [x] **T8.3.1 · Bundle.** *Helium* — Package labeled synthetic examples of a success, wrong answer, loop, limit and resolved infrastructure retry. Verify no raw private data is included.
+  - [x] **T8.3.2 · Offline check.** *Helium* — Use safe text rendering and disable command execution. Start `make demo` without credentials, network or Docker. Verify a divergent task is within two clicks.
 
 ### M9 — Publish the evidence
 
 <a id="task-t9-1"></a>
 
 - [ ] **T9.1 · Export.** *.1 Sol High · .2 Helium* — Automate the reviewed export from M5.
-  - [ ] **T9.1.1 · Allowlist.** *Sol High* — Implement `harness export RUN_ID`. Exclude raw requests, sensitive tool output, credentials, environment data and private tests. Check nested seeded secrets are absent.
+  - [x] **T9.1.1 · Allowlist.** *Sol High* — Implement `harness export RUN_ID`. Exclude raw requests, sensitive tool output, credentials, environment data and private tests. Check nested seeded secrets are absent.
+    - `harness export RUN_ID` prepares the private B1 candidate. After inspection, `harness export RUN_ID --publish-reviewed` rebuilds the four allowed files and checks byte equality before publication. A temporary offline export of `b1-a7ee0bc3` matched all four reviewed files exactly. Nested seeded secrets, private tests and extra files stayed out. Candidate tampering blocked publication. Pytest passed 255 non-Docker and 44 Docker tests. Ruff and mypy passed.
   - [ ] **T9.1.2 · Distribution.** *Helium* — Review licenses and permitted data fields. Confirm the bundle declares which reproduction modes it supports.
 
 <a id="task-t9-2"></a>

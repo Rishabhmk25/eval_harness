@@ -1,4 +1,4 @@
-.PHONY: setup test lint images
+.PHONY: setup test lint images demo
 
 setup:
 	uv sync --locked
@@ -14,3 +14,6 @@ images:
 	docker build -t eval-harness-grader:base -f docker/grader/Dockerfile docker
 	docker build -t eval-harness-react:base -f docker/react/Dockerfile docker
 	uv run python docker/gateway/build.py
+
+demo:
+	uv run python -c "import json; from pathlib import Path; from harness.dashboard.app import build_overview, load_bundle; print(json.dumps(build_overview(load_bundle(Path('fixtures/demo/bundle.json'))), indent=2))"

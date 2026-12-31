@@ -1,0 +1,13 @@
+category: argument
+initial: {}
+expected:
+  zone: JP
+answer: done
+accepted:
+- - - set_value
+    - key: zone
+      value: JP
+rejected:
+- - set_value
+  - key: zone
+    value: jp

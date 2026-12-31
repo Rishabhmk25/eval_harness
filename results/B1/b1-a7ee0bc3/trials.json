@@ -1,0 +1,362 @@
+[
+  {
+    "arm": "react",
+    "task": "coding/atomic_export",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/cache_scope",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/config_layers",
+    "repeat": 0,
+    "outcome": "limit_exceeded"
+  },
+  {
+    "arm": "react",
+    "task": "coding/cursor_pages",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/decimal_totals",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/join_orders",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/retry_policy",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/stable_rank",
+    "repeat": 0,
+    "outcome": "limit_exceeded"
+  },
+  {
+    "arm": "react",
+    "task": "coding/stream_records",
+    "repeat": 0,
+    "outcome": "limit_exceeded"
+  },
+  {
+    "arm": "react",
+    "task": "coding/time_windows",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/atomic_export",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/cache_scope",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/config_layers",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/cursor_pages",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/decimal_totals",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/join_orders",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/retry_policy",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/stable_rank",
+    "repeat": 1,
+    "outcome": "limit_exceeded"
+  },
+  {
+    "arm": "react",
+    "task": "coding/stream_records",
+    "repeat": 1,
+    "outcome": "limit_exceeded"
+  },
+  {
+    "arm": "react",
+    "task": "coding/time_windows",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/atomic_export",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/cache_scope",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/config_layers",
+    "repeat": 2,
+    "outcome": "limit_exceeded"
+  },
+  {
+    "arm": "react",
+    "task": "coding/cursor_pages",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/decimal_totals",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/join_orders",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/retry_policy",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "react",
+    "task": "coding/stable_rank",
+    "repeat": 2,
+    "outcome": "limit_exceeded"
+  },
+  {
+    "arm": "react",
+    "task": "coding/stream_records",
+    "repeat": 2,
+    "outcome": "limit_exceeded"
+  },
+  {
+    "arm": "react",
+    "task": "coding/time_windows",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/atomic_export",
+    "repeat": 0,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/cache_scope",
+    "repeat": 0,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/config_layers",
+    "repeat": 0,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/cursor_pages",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/decimal_totals",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/join_orders",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/retry_policy",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/stable_rank",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/stream_records",
+    "repeat": 0,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/time_windows",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/atomic_export",
+    "repeat": 1,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/cache_scope",
+    "repeat": 1,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/config_layers",
+    "repeat": 1,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/cursor_pages",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/decimal_totals",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/join_orders",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/retry_policy",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/stable_rank",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/stream_records",
+    "repeat": 1,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/time_windows",
+    "repeat": 1,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/atomic_export",
+    "repeat": 2,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/cache_scope",
+    "repeat": 2,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/config_layers",
+    "repeat": 2,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/cursor_pages",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/decimal_totals",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/join_orders",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/retry_policy",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/stable_rank",
+    "repeat": 2,
+    "outcome": "passed"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/stream_records",
+    "repeat": 2,
+    "outcome": "wrong_answer"
+  },
+  {
+    "arm": "direct",
+    "task": "coding/time_windows",
+    "repeat": 2,
+    "outcome": "passed"
+  }
+]

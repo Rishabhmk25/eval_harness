@@ -109,6 +109,25 @@ def test_direct_baseline_makes_exactly_one_call_without_tools() -> None:
     assert sb.files["solution.py"] == "def f(): return 1\n"
 
 
+def test_direct_baseline_strips_markdown_json_fence() -> None:
+    sb = _MemSandbox({"solution.py": "def f(): raise NotImplementedError\n"})
+    fenced = (
+        "Here is the fix:\n\n"
+        "```json\n"
+        + json.dumps({"solution.py": "def f(): return 42\n"})
+        + "\n```\n"
+    )
+    reply = Reply(
+        message={"role": "assistant", "content": fenced},
+        usage=Usage(prompt_tokens=20, completion_tokens=10, model_calls=1, upstream_requests=1),
+    )
+    llm = FakeLLM([reply])
+    result = DirectAdapter().solve(_task(), _Ctx(sb, llm))
+    assert result.usage.model_calls == 1
+    assert sb.files["solution.py"] == "def f(): return 42\n"
+    assert "solution.py" in result.output_manifest
+
+
 def test_external_adapter_blocks_direct_keys_and_fallbacks() -> None:
     cfg = ExternalAdapterConfig(
         name="mini-swe-agent",

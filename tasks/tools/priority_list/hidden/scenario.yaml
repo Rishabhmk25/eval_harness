@@ -1,0 +1,22 @@
+category: argument
+initial: {}
+expected:
+  priority:
+  - urgent
+  - normal
+  - bulk
+answer: done
+accepted:
+- - - set_value
+    - key: priority
+      value:
+      - urgent
+      - normal
+      - bulk
+rejected:
+- - set_value
+  - key: priority
+    value:
+    - bulk
+    - normal
+    - urgent

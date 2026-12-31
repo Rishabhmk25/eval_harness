@@ -1,0 +1,5 @@
+[
+  "hidden.test_hidden::test_quoted",
+  "hidden.test_hidden::test_embedded",
+  "hidden.test_hidden::test_empty"
+]

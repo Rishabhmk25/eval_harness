@@ -1,0 +1,22 @@
+category: workflow
+initial:
+  default: west
+  active: north
+expected:
+  default: west
+  active: west
+answer: done
+accepted:
+- - - get_value
+    - key: preferred
+  - - get_value
+    - key: default
+  - - set_value
+    - key: active
+      value: west
+rejected:
+- - get_value
+  - key: default
+- - set_value
+  - key: active
+    value: west

@@ -1,0 +1,19 @@
+category: argument
+initial: {}
+expected:
+  center:
+    lat: 35
+    lon: -120
+answer: done
+accepted:
+- - - set_value
+    - key: center
+      value:
+        lat: 35
+        lon: -120
+rejected:
+- - set_value
+  - key: center
+    value:
+      lat: -120
+      lon: 35

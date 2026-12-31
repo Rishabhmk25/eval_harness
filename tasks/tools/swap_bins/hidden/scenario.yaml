@@ -1,0 +1,40 @@
+category: workflow
+initial:
+  left: pear
+  right: plum
+expected:
+  left: plum
+  right: pear
+answer: done
+accepted:
+- - - get_value
+    - key: left
+  - - get_value
+    - key: right
+  - - set_value
+    - key: left
+      value: plum
+  - - set_value
+    - key: right
+      value: pear
+- - - get_value
+    - key: right
+  - - get_value
+    - key: left
+  - - set_value
+    - key: left
+      value: plum
+  - - set_value
+    - key: right
+      value: pear
+rejected:
+- - get_value
+  - key: left
+- - set_value
+  - key: left
+    value: plum
+- - get_value
+  - key: right
+- - set_value
+  - key: right
+    value: pear

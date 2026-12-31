@@ -1,0 +1,6 @@
+id: data_csv
+split: development
+prompt: >-
+  Repair data_csv.py. parse_rows(text) returns a list of lists of strings for comma-delimited CSV. Preserve quoted commas, escaped double quotes, embedded line endings and empty fields. Ignore blank physical records outside quoted fields. Edit only data_csv.py.
+output_files: [data_csv.py]
+scorer: pytest

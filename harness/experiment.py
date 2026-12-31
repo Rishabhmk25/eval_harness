@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from harness.adapters.direct import DirectAdapter
 from harness.adapters.react import ReActAdapter
 from harness.artifacts import AttemptWriter, ReplayError, _publish, load_record
 from harness.budgets import AdmissionJournal, RecoveryError
@@ -102,11 +103,15 @@ def _worker(job: Job, plan: ExperimentManifest, tasks_root: Path, llm: LLM) -> A
         ),
         timeout_s=job.trial.limits.grade_timeout_s,
     )
+    arm = next(a for a in plan.arms if a.id == identity.arm_id)
+    if task.scorer == "tools" and arm.adapter != "react":
+        raise ValueError("Tool pack requires built-in ReAct")
+    adapter: Any = DirectAdapter() if arm.adapter == "direct" else ReActAdapter(clock=writer.clock)
     return run_single_attempt(
         identity,
         task,
         task_dir,
-        ReActAdapter(clock=writer.clock),
+        adapter,
         llm,
         lambda labels: ContainerSandbox(ContainerConfig(images[identity.arm_id], labels)),
         scorer,
@@ -190,8 +195,8 @@ def run_plan(
     directory = runs_dir / component(run_id)
     client = recovery_client or SubprocessDockerClient()
     arms = {component(a.id): a for a in manifest.arms}
-    if any(a.adapter != "react" for a in manifest.arms) or "grader_image" in arms:
-        raise ValueError("Unsupported M2 arm")
+    if any(a.adapter not in ("react", "direct") for a in manifest.arms) or "grader_image" in arms:
+        raise ValueError("Unsupported arm adapter")
     scripts: dict[tuple[str, str], list[Reply]] = {}
     fixture_hash = None
     if manifest.mode == "live":

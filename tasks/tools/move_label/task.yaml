@@ -1,0 +1,6 @@
+id: move_label
+split: development
+scorer: tools
+output_files: []
+prompt: Read staging, copy its value to published, then delete staging. Use only the
+  requested calls, once per operation. Reply with done exactly.

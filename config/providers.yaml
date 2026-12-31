@@ -5,6 +5,23 @@ providers:
     rpm: 40
     rpm_env: NVIDIA_RPM  # Optional lower limit
     timeout_s: 90
+  inferway:
+    base_url: "${INFERWAY_BASE_URL}"
+    key_env: INFERWAY_API_KEY
+    rpm: 30
+    rpm_env: INFERWAY_RPM  # Optional lower limit (concurrency-limited upstream)
+    timeout_s: 90
+    reset_timezone: UTC
+  cerebras:
+    base_url: "${CEREBRAS_BASE_URL}"
+    key_env: CEREBRAS_API_KEY
+    # Published qwen-3.8-27b limits: 450 RPM, 750k total TPM, 150k uncached TPM,
+    # 648k RPD, 1.08B total TPD, 216M uncached TPD (131k ctx, 40,960 max out).
+    rpm: 60
+    tpm: 150000
+    rpm_env: CEREBRAS_RPM  # Optional lower limit
+    timeout_s: 90
+    reset_timezone: UTC
   groq:
     base_url: "${GROQ_BASE_URL}"
     key_env: GROQ_API_KEY

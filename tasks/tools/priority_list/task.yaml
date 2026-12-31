@@ -1,0 +1,6 @@
+id: priority_list
+split: development
+scorer: tools
+output_files: []
+prompt: Store the queue order urgent, normal, bulk as a JSON array under priority.
+  Use only the requested calls, once per operation. Reply with done exactly.
