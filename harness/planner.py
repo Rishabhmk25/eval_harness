@@ -379,6 +379,10 @@ def _plan(
             if entry["loop_reminder"] is not True or entry["adapter"] != "react":
                 raise PlanError("loop_reminder requires a ReAct arm and a boolean")
             settings.setdefault("loop_reminder_arms", []).append(arm_id)
+        if entry.get("call_budget_notice", False) is not False:
+            if entry["call_budget_notice"] is not True or entry["adapter"] != "react":
+                raise PlanError("call_budget_notice requires a ReAct arm and a boolean")
+            settings.setdefault("call_budget_notice_arms", []).append(arm_id)
         arms.append(
             PlannedArm(
                 id=arm_id,
@@ -450,7 +454,12 @@ def restore_plan(saved: dict[str, Any], tasks_root: Path) -> ExperimentManifest:
     """Re-expand the original schedule and re-hash tasks, never trust saved trial limits."""
     meta = saved["metadata"]
     arms = [
-        {**a, "loop_reminder": a["id"] in meta.get("loop_reminder_arms", [])} for a in saved["arms"]
+        {
+            **a,
+            "loop_reminder": a["id"] in meta.get("loop_reminder_arms", []),
+            "call_budget_notice": a["id"] in meta.get("call_budget_notice_arms", []),
+        }
+        for a in saved["arms"]
     ]
     config = {
         **saved["policy"],
@@ -490,4 +499,9 @@ def format_plan_summary(manifest: ExperimentManifest) -> str:
     ]
     if manifest.mode == "live":
         lines.append(f"Output cap per call: {manifest.metadata['max_output_tokens']}")
+    if manifest.metadata.get("call_budget_notice_arms"):
+        lines.append(
+            "Call-budget notice arms: "
+            + ", ".join(manifest.metadata["call_budget_notice_arms"])
+        )
     return "\n".join(lines)

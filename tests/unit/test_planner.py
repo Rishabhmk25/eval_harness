@@ -13,6 +13,7 @@ from harness.planner import (
     estimate_plan_cost,
     format_plan_summary,
     plan_experiment,
+    restore_plan,
 )
 from harness.tasks import load_task
 from harness.types import Limits
@@ -165,3 +166,47 @@ def test_normalize_tags_task_loads_cleanly() -> None:
     assert task.task_key == "practice/normalize_tags"
     assert task.is_draft is False
     assert task.expected_tests is not None and len(task.expected_tests) == 4
+
+
+def test_call_budget_experiment_plan_restore_and_validation(tmp_path: Path) -> None:
+    manifest = plan_experiment(Path("experiments/call_budget.yaml"))
+    assert manifest.mode == "live"
+    assert manifest.split == "development"
+    assert [a.id for a in manifest.arms] == ["react", "react_budget"]
+    assert manifest.metadata["call_budget_notice_arms"] == ["react_budget"]
+    assert len(manifest.trials) == 60
+    assert manifest.metadata["max_output_tokens"] == 16384
+    assert "Call-budget notice arms: react_budget" in format_plan_summary(manifest)
+
+    # Round-trip through restore_plan preserves metadata and config_hash.
+    restored = restore_plan({**manifest.to_dict(), "run_id": "test"}, Path("tasks"))
+    assert restored.metadata["call_budget_notice_arms"] == ["react_budget"]
+    assert restored.config_hash == manifest.config_hash
+
+    # Existing experiments must not gain call_budget_notice_arms metadata.
+    b1 = plan_experiment(Path("experiments/b1_16k.yaml"))
+    assert "call_budget_notice_arms" not in b1.metadata
+
+    # Reject call_budget_notice on non-ReAct arm.
+    bad_adapter = tmp_path / "bad_adapter.yaml"
+    bad_adapter.write_text(
+        Path("experiments/call_budget.yaml").read_text(encoding="utf-8").replace(
+            "  - id: react_budget\n    adapter: react\n    call_budget_notice: true",
+            "  - id: react_budget\n    adapter: direct\n    call_budget_notice: true",
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(PlanError, match="call_budget_notice requires a ReAct arm"):
+        plan_experiment(bad_adapter)
+
+    # Reject non-boolean call_budget_notice.
+    bad_type = tmp_path / "bad_type.yaml"
+    bad_type.write_text(
+        Path("experiments/call_budget.yaml").read_text(encoding="utf-8").replace(
+            "call_budget_notice: true",
+            'call_budget_notice: "yes"',
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(PlanError, match="call_budget_notice requires a ReAct arm and a boolean"):
+        plan_experiment(bad_type)

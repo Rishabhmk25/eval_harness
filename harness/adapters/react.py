@@ -172,6 +172,7 @@ class ReActAdapter:
         config: ReActConfig | None = None,
         *,
         loop_reminder: bool = False,
+        call_budget_notice: bool = False,
         detailed: bool = True,
         attempt_key: str = "local",
         clock: Callable[[], float] = time.monotonic,
@@ -179,6 +180,7 @@ class ReActAdapter:
     ) -> None:
         self.config = config or ReActConfig()
         self.loop_reminder = loop_reminder
+        self.call_budget_notice = call_budget_notice
         self.detailed = detailed
         self.attempt_key = attempt_key
         self._clock = clock
@@ -190,13 +192,20 @@ class ReActAdapter:
         )
         max_tokens = task.limits.max_tokens if task.limits is not None else self.config.max_tokens
 
+        system_content = (
+            "Use the scenario tools in the requested order."
+            if getattr(ctx, "invoke_tool", None)
+            else self.config.system_prompt
+        )
+        if self.call_budget_notice:
+            call_word = "model call" if max_calls == 1 else "model calls"
+            system_content += (
+                f" You have at most {max_calls} {call_word} total. "
+                "Calling tools on your final call ends the attempt over budget; "
+                "reply with a final answer without tool calls on or before your final call."
+            )
         messages: list[dict[str, Any]] = [
-            {
-                "role": "system",
-                "content": "Use the scenario tools in the requested order."
-                if getattr(ctx, "invoke_tool", None)
-                else self.config.system_prompt,
-            },
+            {"role": "system", "content": system_content},
             {"role": "user", "content": task.prompt},
         ]
         tools = ([] if getattr(ctx, "invoke_tool", None) else list(REACT_TOOLS)) + list(
@@ -390,6 +399,17 @@ class ReActAdapter:
             if notice and model_calls < max_calls:
                 messages.append({"role": "user", "content": notice})
                 emit("loop_reminder", notice)
+            if self.call_budget_notice and model_calls < max_calls:
+                calls_left = max_calls - model_calls
+                if calls_left == 1:
+                    budget_msg = (
+                        "Call budget: 1 model call remaining (your final call). "
+                        "Do not call tools; reply with your final answer to finish within budget."
+                    )
+                else:
+                    budget_msg = f"Call budget: {calls_left} of {max_calls} model calls remaining."
+                messages.append({"role": "user", "content": budget_msg})
+                emit("budget_notice", budget_msg)
             if model_calls >= max_calls:
                 stop_reason = "max_model_calls"
                 emit("limit_reached", "Model call limit reached after tool turn")

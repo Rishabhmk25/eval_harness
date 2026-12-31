@@ -120,6 +120,7 @@ def _worker(job: Job, plan: ExperimentManifest, tasks_root: Path, llm: LLM) -> A
             detailed=plan.metadata.get("trace_version", 1) >= 2,
             clock=writer.clock,
             loop_reminder=arm.id in plan.metadata.get("loop_reminder_arms", []),
+            call_budget_notice=arm.id in plan.metadata.get("call_budget_notice_arms", []),
         )
     )
     return run_single_attempt(

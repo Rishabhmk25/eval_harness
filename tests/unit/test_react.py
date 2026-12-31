@@ -206,3 +206,99 @@ def test_react_exact_limit_completion_and_extra_call_refusal() -> None:
     assert res_over.stop_reason == "max_model_calls"
     assert res_over.usage.model_calls == 2
     assert len(llm_over.calls) == 2
+
+
+def test_react_call_budget_notice_disabled_by_default() -> None:
+    sandbox = InMemorySandbox()
+    events: list[Event] = []
+    llm = FakeLLM(
+        [
+            _reply(
+                None,
+                tool_calls=[
+                    {
+                        "id": "t1",
+                        "function": {"name": "write_file", "arguments": '{"path":"a","text":"1"}'},
+                    }
+                ],
+            ),
+            _reply("Done."),
+        ]
+    )
+    ReActAdapter(on_event=events.append).solve(
+        _task(max_model_calls=3), _TrialCtx(sandbox, llm)
+    )
+    assert "model calls total" not in llm.calls[0]["messages"][0]["content"]
+    assert not any(e.kind == "budget_notice" for e in events)
+    assert not any(
+        m["role"] == "user" and "Call budget:" in str(m.get("content", ""))
+        for m in llm.calls[1]["messages"]
+    )
+
+
+def test_react_call_budget_notice_reports_remaining_and_final_call() -> None:
+    sandbox = InMemorySandbox()
+    events: list[Event] = []
+    llm = FakeLLM(
+        [
+            _reply(
+                None,
+                tool_calls=[
+                    {
+                        "id": "t1",
+                        "function": {"name": "write_file", "arguments": '{"path":"a","text":"1"}'},
+                    }
+                ],
+            ),
+            _reply(
+                None,
+                tool_calls=[
+                    {"id": "t2", "function": {"name": "read_file", "arguments": '{"path":"a"}'}}
+                ],
+            ),
+            _reply("Finishing on final allowed call."),
+        ]
+    )
+    result = ReActAdapter(call_budget_notice=True, on_event=events.append).solve(
+        _task(max_model_calls=3), _TrialCtx(sandbox, llm)
+    )
+    assert result.stop_reason == "final_answer"
+    assert result.usage.model_calls == 3
+
+    # Call 1 states the total budget in the system prompt with no redundant user notice.
+    call1_msgs = llm.calls[0]["messages"]
+    assert "at most 3 model calls total" in call1_msgs[0]["content"]
+    assert len(call1_msgs) == 2
+
+    # Call 2 reports 2 of 3 remaining.
+    call2_notices = [
+        m["content"]
+        for m in llm.calls[1]["messages"]
+        if m["role"] == "user" and "Call budget:" in str(m.get("content", ""))
+    ]
+    assert call2_notices == ["Call budget: 2 of 3 model calls remaining."]
+
+    # Call 3 warns that 1 final call remains and tool calls must stop.
+    call3_notices = [
+        m["content"]
+        for m in llm.calls[2]["messages"]
+        if m["role"] == "user" and "Call budget:" in str(m.get("content", ""))
+    ]
+    assert len(call3_notices) == 2
+    assert "1 model call remaining (your final call)" in call3_notices[-1]
+    assert "Do not call tools" in call3_notices[-1]
+
+    budget_events = [e for e in events if e.kind == "budget_notice"]
+    assert len(budget_events) == 2
+
+
+def test_react_call_budget_notice_singular_grammar_for_one_call() -> None:
+    sandbox = InMemorySandbox()
+    events: list[Event] = []
+    llm = FakeLLM([_reply("Single call answer.")])
+    result = ReActAdapter(call_budget_notice=True, on_event=events.append).solve(
+        _task(max_model_calls=1), _TrialCtx(sandbox, llm)
+    )
+    assert result.stop_reason == "final_answer"
+    assert "at most 1 model call total" in llm.calls[0]["messages"][0]["content"]
+    assert not any(e.kind == "budget_notice" for e in events)
