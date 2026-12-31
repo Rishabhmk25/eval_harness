@@ -865,19 +865,24 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t4-1b"></a>
 
-- [ ] **T4.1b · Request policy.** *Sol High* — Validate size, allowed fields, fixed model, sampling and configured upstream. **Test** invalid requests result in zero upstream calls.
+- [x] **T4.1b · Request policy.** *Sol High* — Validate size, allowed fields, fixed model, sampling and configured upstream. **Test** invalid requests result in zero upstream calls.
+  - Verified with pytest (210 non-Docker tests and 39 Docker tests), Ruff and mypy. A counting fake transport received zero rejected calls and one valid request at the configured size boundary. The default body limit is 1 MiB.
 
 <a id="task-t4-1c"></a>
 
-- [ ] **T4.1c · Identity.** *Astra High* — Resolve a scoped short-lived credential to one attempt server-side. **Test** invalid, expired, revoked or mismatched credentials cannot reach inference.
+- [x] **T4.1c · Identity.** *Astra High* — Resolve a scoped short-lived credential to one attempt server-side. **Test** invalid, expired, revoked or mismatched credentials cannot reach inference.
+  - The trusted runner calls `server.credentials.issue(identity, peer_ip=..., ttl_s=...)` and `server.credentials.revoke(identity)`. Credentials default to loopback and 300 seconds, with a 900-second maximum. The gateway resolves the bearer token and checks the socket peer. An optional `X-Attempt-Key` must match the resolved identity.
+  - `pytest tests/ -m "not docker"` passed 216 tests and `pytest tests/ -m docker` passed 39. Ruff and mypy passed. Fake inference verified rejection before dispatch, separate call sequences, attribution in reservations and evidence, expiry during a quota wait and revocation before a retry.
 
 <a id="task-t4-1d"></a>
 
-- [ ] **T4.1d · Accounting.** *Astra Medium* — Move the shared limiter into the single gateway writer. **Test** a transient failure followed by success produces one logical call, two transmitted reservations and no duplicate settlement.
+- [x] **T4.1d · Accounting.** *Astra Medium* — Move the shared limiter into the single gateway writer. **Test** a transient failure followed by success produces one logical call, two transmitted reservations and no duplicate settlement.
+  - Pass the owner from `harness.proxy.accounting.gateway_account` to `create_gateway_server` for the lifetime of the run. The HTTP test recorded one logical call, two transmission IDs and one settlement. The first transmission's uncertain charge survived journal reload and appeared in the report.
+  - `pytest tests/ -m "not docker"` passed 218 tests and `pytest tests/ -m docker` passed 39. Ruff and mypy passed. All inference checks used fake providers.
 
 <a id="task-t4-1e"></a>
 
-- [ ] **T4.1e · Replay.** *Helium* — Route offline requests to the recorded attempt. **Test** a missing response stops with divergence and no upstream request.
+- [x] **T4.1e · Replay.** *Helium* — Route offline requests to the recorded attempt. **Test** a missing response stops with divergence and no upstream request.
 
 <a id="task-t4-2"></a>
 

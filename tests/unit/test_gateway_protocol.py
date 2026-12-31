@@ -8,6 +8,7 @@ import urllib.request
 
 from harness.llm import FakeLLM
 from harness.proxy.server import CHAT_COMPLETIONS_PATH, create_gateway_server
+from harness.runner import AttemptIdentity
 from harness.types import CallEvidence, Reply, Usage
 
 
@@ -34,6 +35,7 @@ def test_gateway_preserves_tool_call_ids_and_usage() -> None:
         ),
     )
     server = create_gateway_server(FakeLLM([scripted]))
+    token = server.credentials.issue(AttemptIdentity("run", "react", "practice/task", 0, 1))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -49,7 +51,7 @@ def test_gateway_preserves_tool_call_ids_and_usage() -> None:
         req = urllib.request.Request(
             url,
             data=payload,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=5) as resp:

@@ -29,6 +29,7 @@ class AdmissionJournal:
         self.checksum = hashlib.sha256()
         self.policy = policy
         self.lock = threading.Lock()
+        self.logical_calls: dict[tuple[str, str], int] = {}
         self.holds: dict[str, int] = {}
         self.settled: dict[str, int] = {}
         self.cancelled: set[str] = set()
@@ -62,6 +63,11 @@ class AdmissionJournal:
         if self.seq == 0:
             if action != "open":
                 raise RecoveryError("Missing journal header")
+        elif action == "logical_call":
+            key = (entry["attempt_key"], entry["call_id"])
+            if not all(isinstance(part, str) and part for part in key) or key in self.logical_calls:
+                raise RecoveryError("Invalid or duplicate logical call")
+            self.logical_calls[key] = 0
         else:
             tx = entry["transmission_id"]
             tokens = entry["tokens"]
@@ -70,6 +76,17 @@ class AdmissionJournal:
             if action == "reserve":
                 if tx in self.holds or tx in self.settled or tx in self.cancelled or tokens == 0:
                     raise RecoveryError("Duplicate or unbounded reservation")
+                if "call_id" in entry:
+                    key = (entry["attempt_key"], entry["call_id"])
+                    index = entry["transmission_index"]
+                    if (
+                        key not in self.logical_calls
+                        or type(index) is not int
+                        or index != self.logical_calls[key] + 1
+                        or index > self.policy.max_transport_attempts
+                    ):
+                        raise RecoveryError("Invalid logical call transmission")
+                    self.logical_calls[key] = index
                 self.holds[tx] = tokens
             elif action == "settle" and tx in self.holds:
                 self.settled[tx] = tokens
@@ -110,19 +127,33 @@ class AdmissionJournal:
         with self.lock:
             return self._ceiling(1)
 
-    def reserve(self, tx: str, tokens: int, attempt_key: str) -> None:
+    def reserve(
+        self,
+        tx: str,
+        tokens: int,
+        attempt_key: str,
+        *,
+        call_id: str | None = None,
+        transmission_index: int = 1,
+    ) -> None:
+        """Journal a logical call once, then its individual sends under the same lock."""
         with self.lock:
             reason = self._ceiling(tokens)
             if reason:
                 raise RunCeilingExceeded(reason)
-            self._append(
-                {
-                    "action": "reserve",
-                    "transmission_id": tx,
-                    "tokens": tokens,
-                    "attempt_key": attempt_key,
-                }
-            )
+            entry: dict[str, Any] = {
+                "action": "reserve",
+                "transmission_id": tx,
+                "tokens": tokens,
+                "attempt_key": attempt_key,
+            }
+            if call_id is not None:
+                if transmission_index == 1:
+                    self._append(
+                        {"action": "logical_call", "attempt_key": attempt_key, "call_id": call_id}
+                    )
+                entry.update(call_id=call_id, transmission_index=transmission_index)
+            self._append(entry)
 
     def settle(self, tx: str, tokens: int) -> None:
         with self.lock:

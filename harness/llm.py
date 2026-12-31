@@ -9,7 +9,7 @@ import random
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -309,6 +309,16 @@ class RetryPolicy:
         return max(0.0, min(exp_delay * factor, self.max_delay_s))
 
 
+@dataclass(frozen=True)
+class ScopedCallContext:
+    """Gateway-authenticated call metadata, kept out of provider payloads."""
+
+    call_id: str
+    request_seq: int
+    attempt_key: str
+    check_active: Callable[[], None] = field(repr=False)
+
+
 class FakeLLM:
     """Deterministic scripted LLM client for keyless unit and integration tests."""
 
@@ -322,12 +332,15 @@ class FakeLLM:
         tools: list[dict[str, Any]],
         ctx: CallContext,
     ) -> Reply:
+        if isinstance(ctx, ScopedCallContext):
+            ctx.check_active()
         self.calls.append(
             {
                 "messages": copy.deepcopy(messages),
                 "tools": copy.deepcopy(tools),
                 "call_id": ctx.call_id,
                 "request_seq": ctx.request_seq,
+                **({"attempt_key": ctx.attempt_key} if isinstance(ctx, ScopedCallContext) else {}),
             }
         )
         if not self._responses:
@@ -401,7 +414,7 @@ def _normalize_response(
         prompt_tokens=int(prompt_tokens) if prompt_tokens is not None else None,
         completion_tokens=int(completion_tokens) if completion_tokens is not None else None,
         model_calls=1,
-        upstream_requests=1,
+        upstream_requests=transmission_index,
         source=usage_source,
     )
     return Reply(message=message, usage=usage, evidence=evidence), evidence
@@ -458,6 +471,15 @@ class OpenAICompatibleLLM:
         self._last_revision: str | None = None
         self._last_fingerprint: str | None = None
 
+    @property
+    def uses_provider_transport(self) -> bool:
+        return self._transport is None
+
+    @property
+    def gateway_settings(self) -> tuple[str, str | None, dict[str, Any]]:
+        """Public dispatch settings used to verify the frozen gateway policy."""
+        return self.model, self._config.base_url if self._config else None, dict(self._sampling)
+
     def _build_default_transport(self) -> TransportFn:
         if self._config is None:
             raise ConfigError("OpenAICompatibleLLM requires either transport or config")
@@ -507,6 +529,8 @@ class OpenAICompatibleLLM:
         tools: list[dict[str, Any]],
         ctx: CallContext,
     ) -> Reply:
+        scope = ctx if isinstance(ctx, ScopedCallContext) else None
+        attempt_key = scope.attempt_key if scope else self.attempt_key
         transport = (
             self._transport if self._transport is not None else self._build_default_transport()
         )
@@ -525,6 +549,8 @@ class OpenAICompatibleLLM:
         estimate = len(json.dumps(payload)) // 4 + 32 if self._account_limiter else 0
         last_error: LLMError | None = None
         for tx_index in range(1, self.retry_policy.max_transport_attempts + 1):
+            if scope:
+                scope.check_active()
             reservation = None
             if self._account_limiter is not None:
                 try:
@@ -540,7 +566,11 @@ class OpenAICompatibleLLM:
                 if self._journal:
                     try:
                         self._journal.reserve(
-                            reservation.id, reservation.reserved_tokens, self.attempt_key
+                            reservation.id,
+                            reservation.reserved_tokens,
+                            attempt_key,
+                            call_id=ctx.call_id,
+                            transmission_index=tx_index,
                         )
                     except Exception:
                         self._account_limiter.cancel_before_send(reservation)
@@ -550,12 +580,18 @@ class OpenAICompatibleLLM:
                 if self._deadline_monotonic is not None
                 else None
             )
-            if remaining is not None and remaining <= 0:
+            try:
+                # A credential may expire or be revoked during a quota wait.
+                if scope:
+                    scope.check_active()
+                if remaining is not None and remaining <= 0:
+                    raise TransientLLMError("Deadline expired before upstream transmission")
+            except (PermissionError, TransientLLMError):
                 if self._account_limiter is not None and reservation is not None:
                     self._account_limiter.cancel_before_send(reservation)
                     if self._journal:
                         self._journal.cancel_before_send(reservation.id)
-                raise TransientLLMError("Deadline expired before upstream transmission")
+                raise
             timeout_s = min(base_timeout, remaining) if remaining is not None else base_timeout
 
             try:
@@ -563,7 +599,7 @@ class OpenAICompatibleLLM:
             except LLMError as exc:
                 self.call_evidence.append(
                     CallEvidence(
-                        attempt_key=self.attempt_key,
+                        attempt_key=attempt_key,
                         call_id=ctx.call_id,
                         transmission_index=tx_index,
                         requested_model=self.model,
@@ -588,7 +624,7 @@ class OpenAICompatibleLLM:
 
             reply, evidence = _normalize_response(
                 raw,
-                attempt_key=self.attempt_key,
+                attempt_key=attempt_key,
                 call_id=ctx.call_id,
                 transmission_index=tx_index,
                 requested_model=self.model,

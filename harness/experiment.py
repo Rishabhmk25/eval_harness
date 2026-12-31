@@ -18,13 +18,12 @@ from harness.budgets import AdmissionJournal, RecoveryError
 from harness.cache import RecordingLLM, ReplayLLM, ReplayWriter, decode_reply, digest, no_upstream
 from harness.llm import (
     FakeLLM,
-    OpenAICompatibleLLM,
     ProviderConfig,
-    RetryPolicy,
     resolve_provider_api_key,
 )
 from harness.planner import ExperimentManifest, PlannedArm, PlannedTrial, estimate_plan_cost
-from harness.ratelimit import RateLimiter, live_account
+from harness.proxy.accounting import gateway_account
+from harness.ratelimit import RateLimiter
 from harness.recovery import History, component, docker, own_run, read_histories, run_lock
 from harness.runner import (
     AttemptExecution,
@@ -247,37 +246,32 @@ def run_plan(
         stack.enter_context(
             own_run(directory, histories, client, inventory=resume and execute is None)
         )
+        account = None
         journal = None
         limiter = None
         if provider and account_alias:
-            journal = AdmissionJournal(directory, plan.policy, resume=resume)
-            limiter = stack.enter_context(
-                live_account(
-                    account_alias,
-                    rpm=provider.rpm,
-                    tpm=provider.tpm,
-                    rpd=provider.rpd,
-                    tpd=provider.tpd,
-                    reset_timezone=provider.reset_timezone,
+            account = stack.enter_context(
+                gateway_account(
+                    directory,
+                    plan.policy,
+                    provider,
+                    account_alias=account_alias,
                     model=plan.arms[0].model,
+                    max_output_tokens=max_output_tokens,
                     cache_dir=cache_dir,
+                    resume=resume,
                 )
             )
+            journal, limiter = account.journal, account.limiter
 
         def worker(job: Job) -> AttemptExecution:
             arm = arms[job.trial.arm_id]
             llm: LLM
-            if provider:
-                llm = OpenAICompatibleLLM(
-                    model=arm.model,
-                    config=provider,
+            if account:
+                llm = account.client(
+                    arm.sampling,
                     attempt_key=job.writer.identity.attempt_key,
-                    account_limiter=limiter,
-                    journal=journal,
-                    sampling=arm.sampling,
-                    max_output_tokens=max_output_tokens,
                     deadline_monotonic=job.writer.start + job.trial.limits.hard_timeout_s,
-                    retry_policy=RetryPolicy(plan.policy.max_transport_attempts),
                 )
             else:
                 llm = FakeLLM(scripts[job.trial.task_key, arm.id])

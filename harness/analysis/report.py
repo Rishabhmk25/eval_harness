@@ -139,10 +139,10 @@ def _count_unresolved_holds(run_dir: Path) -> int:
             entry = json.loads(line)
         except json.JSONDecodeError:
             continue
-        tx_id = entry.get("tx_id")
+        tx_id = entry.get("transmission_id") or entry.get("tx_id")
         if not isinstance(tx_id, str):
             continue
-        kind = entry.get("kind") or entry.get("status")
+        kind = entry.get("action") or entry.get("kind") or entry.get("status")
         if kind in ("reserve", "reserved", "hold"):
             holds.add(tx_id)
         elif kind in ("settle", "settled", "cancel", "cancelled", "released"):

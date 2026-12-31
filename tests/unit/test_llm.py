@@ -178,6 +178,7 @@ def test_retry_policy_recovery_exhaustion_permanent_and_deadline() -> None:
     )
     reply = llm.chat([{"role": "user", "content": "go"}], [], _CallCtx("c1", 1))
     assert reply.message["content"] == "ok"
+    assert (reply.usage.model_calls, reply.usage.upstream_requests) == (1, 2)
     assert [e.transmission_index for e in llm.call_evidence] == [1, 2]
     assert sleeps == [1.5]
 
