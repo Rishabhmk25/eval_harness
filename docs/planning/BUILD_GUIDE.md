@@ -6,9 +6,9 @@
 
 Build a single-operator harness on one Fedora workstation. The first release compares two agents on one fixed model. A reader should be able to reproduce the paired scores from reviewed records and inspect a disagreement without a provider key. Recovery analysis comes later at M6.
 
-**Implementation status** — This is the design and milestone checklist. The [README](README.md) documents the current commands and the [pilot notes](RELEASE_NOTES.md) describe measured results. Built-in adapters run on the host with Docker workspaces and fresh graders. Live experiments use a Docker gateway tested with simulated provider replies. The external CLI package, in-container ReAct parity and verification against an exact release tag remain open. Historical B1 used in-process accounting. All 12 Direct failures had no generated edit at the output ceiling.
+**Implementation status** — This is the design and milestone checklist. The [README](../../README.md) documents the current commands and the [pilot notes](../../RELEASE_NOTES.md) describe measured results. Built-in adapters run on the host with Docker workspaces and fresh graders. The 16,384-token follow-up verified both built-in adapters through the Docker gateway on a live provider. The external CLI package, in-container ReAct parity and verification against an exact release tag remain open. Historical B1 used in-process accounting. All 12 Direct failures had no generated edit at the output ceiling.
 
-**Verification after review** — `make images` and `uv run python -m pytest -q tests` passed with scripted replies and a simulated provider (319 tests including 46 Docker tests). Both control rounds passed across 20 coding and two practice tasks. All 15 tool scenarios passed. A clean export passed `make setup lint demo verify-results` with a local package cache and no credentials. See the [reproduction notes](RELEASE_NOTES.md#reproduction-and-status) for six archived tool-result divergences.
+**Historical verification before the output-limit follow-up** — `make images` and `uv run python -m pytest -q tests` passed with scripted replies and a simulated provider (319 tests including 46 Docker tests). Both control rounds passed across 20 coding and two practice tasks. All 15 tool scenarios passed. A clean export passed `make setup lint demo verify-results` with a local package cache and no credentials. See the [reproduction notes](../../RELEASE_NOTES.md#reproduction-and-status) for six archived tool-result divergences.
 
 This guide specifies intended behavior. Examples are synthetic. Populate the [results table](#64-readme-result-template) only from measured runs.
 
@@ -118,7 +118,7 @@ Use the existing `eval_harness/` project directory as the repository root. No ne
 
 #### First checkout
 
-Start [T0.1](#task-t0-1) with the two Markdown files together at the root. By the end of T0.1, the following is enough for the CLI and local checks.
+The original scaffold placed both planning documents at the root. They now live together in `docs/planning/`. By the end of T0.1, the following is enough for the CLI and local checks.
 
 ```text
 eval_harness/

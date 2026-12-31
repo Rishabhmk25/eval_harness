@@ -4,25 +4,21 @@ Run coding agents on the same tasks, grade their patches in fresh Docker contain
 
 [Benchmark report](BENCHMARKS.md) · [Quickstart](#quickstart) · [Run an experiment](#run-an-experiment) · [How it works](#how-it-works) · [Testing](#testing)
 
-## What did iterative tool use buy?
+## When a correct patch counts as a failure
 
-On ten Python repair tasks, **ReAct passed 22 of 30 trials** and **Direct passed 18 of 30**. ReAct used about **3× as many tokens** overall. The gap varied by task. ReAct fixed every `atomic_export` and `cache_scope` trial, while Direct alone solved all three `stable_rank` trials.
+The first run recorded eight ReAct failures. **All eight patches passed the grader.** ReAct had asked for another tool action on its last allowed turn. Direct failed 12 trials for a different reason. It returned no answer at the 8,192-token ceiling and left the files unchanged.
 
-![B1 results. ReAct passed 73.3% and Direct passed 60.0%. The paired difference for Direct minus ReAct was −13.33 percentage points, with a 95% interval from −46.67 to +20.00.](docs/b1-results.svg)
+We regraded all 60 saved submissions in fresh Docker containers, then ran both configurations again with a 16,384-token output ceiling. Both experiments used Cerebras `qwen-3.8-27b`, ten Python repairs, three repeats per task, and a 30,000-token budget per trial.
 
-Both configurations used Cerebras `qwen-3.8-27b` at temperature zero. Direct received the editable file and one generation. ReAct could inspect the project, run commands, and revise its patch. The interval crosses zero, and the two configurations had different access to project context. This pilot leaves the effect of iteration alone unresolved.
+![In 30 trials per configuration, ReAct had 22 passes and 8 correct patches stopped at the call limit in each run. Direct went from 18 to 24 passes as empty replies fell from 12 to 6.](results/output_limit/outcomes.svg)
 
-| Observed metric | ReAct | Direct |
-| --- | ---: | ---: |
-| Passed trials | 22 / 30 | 18 / 30 |
-| Provider requests | 257 | 30 |
-| Total tokens | 369,198 | 123,459 |
-| Tokens per successful repair | 16,782 | 6,859 |
-| Median active time | 7.88 s | 1.54 s |
+**Doubling the output limit changed which configuration finished ahead.** Direct went from 18 to 24 passes. Six new successes each needed more than 14,000 completion tokens. On the six remaining empty replies, the provider counted all 16,384 tokens as reasoning. The original run lacked that breakdown, so we cannot assign the same cause to its failures.
 
-**One finding changes how to read these scores.** All 12 Direct failures had empty assistant content and exactly 8,192 completion tokens. The files stayed unchanged. The original run did not record finish reasons, so the cause remains unknown.
+ReAct finished within budget on 22 trials in each run, although all 30 sets of files passed grading. The paired 95% intervals for Direct minus ReAct were **−46.67 to +20.00** and **−10.00 to +30.00** percentage points. Both include zero.
 
-Read the [per-task results, failure analysis, and methodology](BENCHMARKS.md) or inspect the [60 reviewed trial records](results/B1/b1-a7ee0bc3/trials.json). The public records support score verification. Usage and latency come from the private run report.
+The primary score requires correct files **and** a finish within budget. Direct gets the editable file and one generation. ReAct can inspect the project and public tests, run commands, and revise its work. Those differences and the small task set limit what the scores tell us about either approach.
+
+[Compare the two runs](BENCHMARKS.md#output-limit-follow-up) · [Inspect 120 trial records](results/output_limit/trials.json) · [Read the scoring rules](docs/design.md)
 
 ## Quickstart
 
@@ -36,9 +32,9 @@ make verify-results
 make demo
 ```
 
-`make verify-results` checks the experiment card, trial identities, outcomes, coverage, intervals, trace excerpt, and chart. Expect **30 matched pairs across 10 tasks**.
+`make verify-results` checks the original experiment card, trial identities, outcomes, coverage, intervals, trace excerpt, and chart. It also recalculates both runs' grading and output diagnostics. Each run has 30 matched pairs across 10 tasks.
 
-Open **`analytics/demo.html`** in a browser. Choose **Differing scores** and select `stable_rank` to inspect the three repeats. Switch the cost chart between tokens and active seconds. The task matrix uses measured B1 results. The side-by-side trace viewer uses labeled synthetic examples.
+Open **`analytics/demo.html`** in a browser to explore the original 8,192-token pilot. Choose **Differing scores** and select `stable_rank` to inspect the three repeats. Switch the cost chart between tokens and active seconds. The task matrix uses measured B1 results. The side-by-side trace viewer uses labeled synthetic examples.
 
 ## Run an experiment
 
@@ -117,7 +113,18 @@ flowchart LR
 - **Grade** — Only declared output files move to a fresh grader. The Python grader shares a process with submitted code. Use reviewed workloads on a dedicated worker.
 - **Analyze** — Compare matching task and repeat IDs. Reports separate selected-trial efficiency from total provider charges across attempts. Keep `runs/`, `cache/`, and environment files private.
 
-The current runner supports ReAct and Direct. The external CLI adapter is experimental. The revised gateway has passed simulated-provider tests. The [historical B1 run](RELEASE_NOTES.md) used in-process accounting.
+The current runner supports ReAct and Direct. The external CLI adapter is experimental. The [historical B1 run](RELEASE_NOTES.md) used in-process accounting. The follow-up used the Docker gateway. See [design notes](docs/design.md) for retry reservations, replay divergence, and grading limitations.
+
+## Task packs
+
+| Pack | Tasks | Purpose |
+| --- | ---: | --- |
+| [Practice](tasks/practice) | 2 | Exercise the complete runner before a benchmark |
+| [Coding](tasks/coding) | 20 | Single-file repairs, including the ten development tasks shared by both runs |
+| [Multi-file](tasks/multifile) | 5 | Coordinate two modules for dependency scheduling, availability, streaming CSV, inventory replication, or credit allocation |
+| [Tools](tasks/tools) | 15 | Validate tool sequences and resulting state |
+
+The multi-file controls check that applying either reference file alone still fails. These tasks have a [separate experiment plan](experiments/multifile.yaml) and have not been scored with a live model.
 
 ## Testing
 
@@ -128,7 +135,8 @@ The current runner supports ReAct and Direct. The external CLI adapter is experi
 | `uv run python -m pytest -q tests` | Full suite including Docker integration tests after `make images` |
 | `uv run harness validate-pack tasks/coding` | Reference, starter, and available incomplete repairs in fresh graders |
 | `uv run harness validate-pack tasks/tools` | Accepted and rejected tool sequences |
-| `make verify-results` | Public B1 results and README chart |
+| `uv run harness validate-pack tasks/multifile` | Two rounds of controls for five two-module repairs |
+| `make verify-results` | Public scores, bootstrap intervals, and output diagnostics |
 
 ## Extend the harness
 
@@ -138,4 +146,4 @@ The current runner supports ReAct and Direct. The external CLI adapter is experi
 | An adapter | Implement [`Adapter.solve`](harness/types.py), wire it into the [runner](harness/experiment.py), and declare its [capabilities](harness/compatibility.py). |
 | A scorer | Implement the [scorer contract](harness/types.py), register the [task format](harness/tasks.py), and test positive and negative controls. |
 
-[Build guide](BUILD_GUIDE.md) · [Release notes](RELEASE_NOTES.md) · [MIT license](LICENSE)
+[Planning archive](docs/planning/) · [Release notes](RELEASE_NOTES.md) · [MIT license](LICENSE)

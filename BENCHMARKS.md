@@ -1,16 +1,65 @@
-# B1 benchmark report
+# Coding benchmark report
 
-[Overview](README.md) · [Experiment card](results/B1/b1-a7ee0bc3/agents.md) · [Trial records](results/B1/b1-a7ee0bc3/trials.json) · [Summary](results/B1/b1-a7ee0bc3/summary.json) · [Trace excerpt](results/B1/b1-a7ee0bc3/trace.json)
+[Overview](README.md) · [Follow-up plan](experiments/b1_16k.md) · [Experiment card](results/B1/b1-a7ee0bc3/agents.md) · [Trial records](results/B1/b1-a7ee0bc3/trials.json) · [Summary](results/B1/b1-a7ee0bc3/summary.json) · [Trace excerpt](results/B1/b1-a7ee0bc3/trace.json)
 
 **Question** — With the same model and per-trial token and time ceilings, how often did iterative ReAct and single-call Direct repair the same Python projects?
 
-**Result** — ReAct passed four more trials and used 245,739 more tokens. Of the 30 matched pairs, seven favored ReAct and three favored Direct. The other 20 pairs had the same pass or fail result. With only ten distinct tasks, the data support a description of this pilot and leave the ranking uncertain.
+**What counted as a pass?** A correct patch also had to finish within budget. In the original run, all eight ReAct limit outcomes contained correct patches. Direct's 12 failures submitted no edit. These two failure modes explain the entire difference in the primary score.
+
+## Output limit follow-up
+
+**Doubling the output limit reversed the order of the primary scores.** The number of correct ReAct patches stayed at 30, but eight still stopped at the ten-call limit. Direct returned six more answers and all six passed. The difference in scores depends on the stopping rules and how much output the provider allows.
+
+![Budget-compliant passes, correct patches at the call limit, and empty replies for the two runs](results/output_limit/outcomes.svg)
+
+| Metric | Original B1 | Follow-up |
+| --- | ---: | ---: |
+| Output ceiling per call | 8,192 | 16,384 |
+| Matched pairs | 30/30 | 30/30 |
+| ReAct graded correct | 30/30 | 30/30 |
+| ReAct within-budget passes | 22/30 (73.3%) | 22/30 (73.3%) |
+| Direct graded correct and within budget | 18/30 (60.0%) | 24/30 (80.0%) |
+| Direct empty replies | 12/30 | 6/30 |
+| Both passed / ReAct only / Direct only / neither | 15 / 7 / 3 / 5 | 21 / 1 / 3 / 5 |
+| Direct minus ReAct | −13.33 pp | +6.67 pp |
+| 95% paired task bootstrap interval | −46.67 to +20.00 pp | −10.00 to +30.00 pp |
+| ReAct requests / tokens | 257 / 369,198 | 257 / 371,229 |
+| Direct requests / tokens | 30 / 123,459 | 30 / 214,053 |
+| Total tokens | 492,657 | 585,282 |
+| Unresolved holds | 0 | 0 |
+
+### Where did the extra tokens go?
+
+Only two tasks changed Direct's pass count. They account for all six additional successes. These values are **per Direct call** in the follow-up and were identical across the three repeats of each listed task. Reasoning tokens are included in completion tokens.
+
+| Task | Original → follow-up passes | Completion tokens | Reasoning tokens | Finish reason |
+| --- | ---: | ---: | ---: | --- |
+| `atomic_export` | 0 → 3 | 15,357 | 15,219 | `stop` |
+| `cache_scope` | 0 → 3 | 14,841 | 14,749 | `stop` |
+| `config_layers` | 0 → 0 | 16,384 | 16,384 | `length` |
+| `stream_records` | 0 → 0 | 16,384 | 16,384 | `length` |
+
+In all six empty follow-up responses, the provider attributed the full allowance to reasoning. The original 12 empty replies also reached their ceiling, but B1 captured neither a finish reason nor a reasoning-token count. Their cause remains unconfirmed. For the remaining six tasks, Direct passed all 18 trials in both runs.
+
+The follow-up's 95% task intervals are 46.7–100.0% for ReAct and 50.0–100.0% for Direct. Their median active times were 7.57 s and 1.71 s respectively. The two runs reuse the same ten development tasks. Neither paired interval excludes zero. A change in rank here does not establish a general winner or a causal effect size for the cap.
+
+### What stayed fixed and what changed?
+
+The [follow-up plan](experiments/b1_16k.yaml) differs from the [original plan](experiments/agents.yaml) only in name and output ceiling. Both use one worker, temperature zero, and the same schedule. The gateway lowers a per-call allowance when necessary to stay within the 30,000-token trial budget. All 30 follow-up Direct calls received the full 16,384-token allowance.
+
+The original run used in-process accounting. The follow-up used a Docker gateway, new telemetry, and rebuilt images. All responses named the requested model, but the provider supplied no stable revision. Other local validation ran concurrently during parts of the follow-up, so the timings should be read as observations on this host.
+
+[Trial diagnostics](results/output_limit/trials.json) · [Computed summary](results/output_limit/summary.json) · [Measurement notes](experiments/b1_16k.md) · [Source and data provenance](results/output_limit/README.md)
+
+## Original B1 · 8,192 output tokens
+
+ReAct passed four more trials under this rule and used 245,739 more tokens. Of the 30 matched pairs, seven favored ReAct and three favored Direct. The other 20 pairs had the same pass or fail result. With only ten distinct tasks, the data support a description of this pilot and leave the ranking uncertain.
 
 ![Pass rates and paired difference with 95% task bootstrap intervals](docs/b1-results.svg)
 
-## Results by task
+### Original results by task
 
-Each cell counts passes in three repeats. The difference uses **Direct minus ReAct** in percentage points. The task links open the exact repair prompts.
+Each cell counts within-budget passes in three repeats. The difference uses **Direct minus ReAct** in percentage points. The task links open the exact repair prompts.
 
 | Task | Repair requirement | ReAct | Direct | Difference |
 | --- | --- | ---: | ---: | ---: |
@@ -37,7 +86,28 @@ Each cell counts passes in three repeats. The difference uses **Direct minus ReA
 - **Every Direct failure left the starter file unchanged.** Each of those 12 responses had null assistant content and 8,192 completion tokens. The grader recorded `wrong_answer`. The original archive lacks finish reasons, so the exact cause is unknown. New runs preserve the provider finish reason when available and flag missing output.
 - **Both configurations failed every `stream_records` trial.** The identical score masks two different failure modes. ReAct exhausted its call allowance and Direct produced no edit.
 
-## Efficiency and elapsed time
+### Regrading the original submissions
+
+The saved `record.json` and `grade.json` agree on all eight limit outcomes. We also checked all 60 original output directories in fresh Docker graders against the original task digests and test inventories. All 60 grader verdicts matched. This checks the final files independently of the agent trajectory.
+
+| ReAct task | Repeats stopped at call ten | Correct among those stopped | Within-budget passes on the task |
+| --- | --- | ---: | ---: |
+| `config_layers` | 0, 2 | 2/2 | 1/3 |
+| `stable_rank` | 0, 1, 2 | 3/3 | 0/3 |
+| `stream_records` | 0, 1, 2 | 3/3 | 0/3 |
+| **All affected tasks** | **8 repeats** | **8/8** | **1/9** |
+
+ReAct can write a valid patch and still ask for tools on its last turn. The [scoring rule](harness/runner.py) gives the call limit precedence over the diagnostic grade. In particular, `stable_rank` had six correct submissions across both arms. Only Direct finished within budget.
+
+| Original subset | Pairs | Direct passes | ReAct passes | ReAct correct patches |
+| --- | ---: | ---: | ---: | ---: |
+| Direct returned content | 18 | 18 | 15 | 18 |
+| Direct returned no content | 12 | 0 | 7 | 12 |
+| **All pairs** | **30** | **18** | **22** | **30** |
+
+Filtering on Direct's response removes every Direct failure. That selection explains the apparent reversal in the 18-pair subset and makes it unsuitable for ranking. The original score keeps all 30 pairs.
+
+## Original efficiency and elapsed time
 
 The private report for run `b1-a7ee0bc3` supplied the figures below. All 60 trials had token usage. The admission journal reconciled to **287 settled requests, 492,657 tokens, and zero open reservations**. No currency estimate is implied.
 
@@ -56,7 +126,7 @@ The private report for run `b1-a7ee0bc3` supplied the figures below. All 60 tria
 
 ReAct spent most of its tokens on input. Direct spent most on completion. Tokens per success divides **all selected-trial tokens**, including failed trials, by the number of passes. Active time measures the solve phase. Wall time also includes work such as workspace setup and grading.
 
-## Experiment design
+## Original experiment design
 
 | Setting | Historical B1 run |
 | --- | --- |
@@ -70,7 +140,7 @@ ReAct spent most of its tokens on input. Direct spent most on completion. Tokens
 | Run ceilings | 750 transmissions and 1,800,000 tokens |
 | Coverage | 60/60 valid trials, 30/30 matched pairs, 10/10 matched tasks, no unresolved trials |
 
-The repository contains [20 coding tasks](tasks/coding), [two practice tasks](tasks/practice), and [15 tool scenarios](tasks/tools). Only the ten tasks in the [B1 plan](experiments/agents.yaml) contributed to these scores. Validation controls and scripted smoke tests contribute no benchmark observations.
+The repository contains [20 original coding tasks](tasks/coding), [five multi-file tasks](tasks/multifile), [two practice tasks](tasks/practice), and [15 tool scenarios](tasks/tools). Only the ten tasks in the [B1 plan](experiments/agents.yaml) contributed to these scores. Validation controls and scripted smoke tests contribute no benchmark observations.
 
 ### Scoring and uncertainty
 
@@ -101,9 +171,9 @@ make verify-results
 make demo
 ```
 
-The [verifier](scripts/verify_results.py) checks the complete schedule, allowed outcomes, coverage, provisional flag, paired estimate, interval, experiment card, and trace excerpt. The [chart generator](scripts/benchmark_chart.py) recomputes the arm intervals from the public trials. Run `uv run python -m scripts.benchmark_chart` to rebuild the SVG.
+The [output-limit verifier](scripts/output_limit.py) checks the reviewed trial digest and recomputes per-run diagnostics from the public numeric fields. The [B1 verifier](scripts/verify_results.py) checks the complete schedule, allowed outcomes, coverage, provisional flag, paired estimate, interval, experiment card, and trace excerpt. The [chart generator](scripts/benchmark_chart.py) recomputes the arm intervals from the public trials. Run `uv run python -m scripts.benchmark_chart` to rebuild the SVG.
 
-Open `analytics/demo.html` for the interactive comparison. The [distribution manifest](results/B1/b1-a7ee0bc3/DISTRIBUTION.json) lists the public fields. Token counts, latency, raw replies, and tool outputs require the private records. The demo labels its illustrative timelines as synthetic.
+Open `analytics/demo.html` for the interactive comparison. The [distribution manifest](results/B1/b1-a7ee0bc3/DISTRIBUTION.json) lists the public fields. The separate [output-limit data](results/output_limit/) include numeric usage, active time, and grading diagnostics. Raw replies and submitted files remain private. The demo labels its illustrative timelines as synthetic.
 
 ### Replay audit
 
@@ -115,7 +185,7 @@ The historical run used host adapters and in-process accounting. The recorded co
 | Matched original failure | 3 | 12 |
 | Stopped on changed tool output | 6 | 0 |
 
-**54 of 60 outcomes matched.** All three repeats of both `config_layers` and `stable_rank` diverged at event 14 on the digest of `ls -la`. The archive retained only the result hashes, so the differing fields are unknown. The six divergences received no new grade. The published benchmark remains unchanged.
+**54 of 60 outcomes matched.** All three repeats of both `config_layers` and `stable_rank` diverged at event 14 on the digest of `ls -la`. The archive retained only the result hashes, so the differing fields are unknown. These six trajectories have no replay verdict. Regrading the saved outputs separately confirmed the original file grades. The published benchmark remains unchanged.
 
 For new runs, keep `source.zip`, the run directory, and the referenced images. Replay requires the recorded images by default. `--use-local-images` records both sets of IDs and keeps tool comparisons strict.
 
@@ -125,6 +195,7 @@ Start with the [offline quickstart and Docker setup](README.md#run-an-experiment
 
 ```bash
 uv run harness plan experiments/agents.yaml
+uv run harness plan experiments/b1_16k.yaml
 ```
 
 > [!WARNING]
@@ -144,11 +215,11 @@ uv run harness report "$run_id"
 uv run harness diff "$run_id/react" "$run_id/direct" --json
 ```
 
-The new live path routes inference through a Docker gateway. It estimates input tokens before sending, reserves the output allowance, and reconciles reported usage. Uncertain requests retain reservations. A model identity mismatch pauses admissions. A live resume can spend the remaining budget.
+For the higher output ceiling, set a fresh run ID and use `experiments/b1_16k.yaml` in place of `experiments/agents.yaml`. The new live path routes inference through a Docker gateway. It estimates input tokens before sending, reserves the output allowance, and reconciles reported usage. Uncertain requests retain reservations. A model identity mismatch pauses admissions. A live resume can spend the remaining budget.
 
 ### Review an export
 
-For a completed run matching the frozen B1 plan, choose a public-safe run ID and prepare a candidate inside the private run directory.
+The four-file export below applies only to the original 8,192-token plan. For a completed run matching that plan, choose a public-safe run ID and prepare a candidate inside the private run directory.
 
 ```bash
 uv run python -m pytest -q tests/unit/test_review_b1.py

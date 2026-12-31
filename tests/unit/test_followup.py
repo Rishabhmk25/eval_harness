@@ -31,3 +31,19 @@ def test_multifile_pack_is_distinct_and_requires_coordinated_outputs():
                 folder / "solution" / filename
             ).read_bytes()
             assert (folder / "incomplete" / filename).is_file()
+
+
+def test_diagnostics_preserve_primary_outcomes_and_missing_reasoning_usage():
+    import json
+
+    from scripts.output_limit import PUBLIC, RUNS, summarize
+
+    data = json.loads((PUBLIC / "trials.json").read_text())
+    original, followup = RUNS
+    stats = summarize(original, data[original])
+    assert stats["react"]["within_budget_passes"] == 22
+    assert stats["react"]["correct_at_call_limit"] == 8
+    assert stats["react"]["graded_correct"] == 30
+    field = "empty_with_all_completion_tokens_used_for_reasoning"
+    assert stats["direct_diagnostics"][field] is None
+    assert summarize(followup, data[followup])["direct_diagnostics"][field] == 6

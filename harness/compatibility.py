@@ -24,7 +24,7 @@ class AdapterCapability:
 ADAPTER_COMPATIBILITY_MATRIX: dict[str, AdapterCapability] = {
     "react": AdapterCapability(
         adapter_id="react",
-        supported_packs=("practice", "coding", "tools"),
+        supported_packs=("practice", "coding", "multifile", "tools"),
         tool_visibility="full",
         prompt_customization="fixed",
         usage_source="gateway",
@@ -34,7 +34,7 @@ ADAPTER_COMPATIBILITY_MATRIX: dict[str, AdapterCapability] = {
     ),
     "direct": AdapterCapability(
         adapter_id="direct",
-        supported_packs=("practice", "coding"),
+        supported_packs=("practice", "coding", "multifile"),
         tool_visibility="unavailable",
         prompt_customization="fixed",
         usage_source="gateway",

@@ -76,11 +76,12 @@ footer{padding:18px 0;color:var(--soft);font-size:13px}
 </style></head>
 <body><header><nav><strong>Agent Eval Harness</strong><a href="#examples">Explore synthetic traces ↓</a></nav></header>
 <main>
-<div class="tag">B1 / DEVELOPMENT PILOT</div>
+<div class="tag">B1 / ORIGINAL 8,192-TOKEN PILOT</div>
 <h1>Iterative tools vs. direct generation</h1>
 <p>qwen-3.8-27b · 10 coding tasks · 3 repeats per task · 30,000 tokens per trial · 10 calls maximum</p>
 <div class="metrics" id="scores"></div>
 <p id="interval"></p>
+<p style="margin-top:10px"><strong>How to read the scores</strong> · A pass requires both correct files and completion within budget. All eight ReAct trials stopped at the call limit had correct files. All 12 Direct failures returned no content.</p>
 <div class="grid"><section>
 <div class="heading"><h2>Passes by task</h2><select id="filter" aria-label="Filter tasks"><option value="all">All tasks</option><option value="different">Differing scores</option><option value="wrong_answer">Wrong answers</option><option value="limit_exceeded">Limit exceeded</option></select></div>
 <p>Choose a score to see all three repeats.</p>
@@ -151,7 +152,9 @@ function inspect(){
   add(pane,"h3",labels[arm]+" · "+task.split("/")[1]);
   for(const r of rows(task,arm)){
     const line=add(pane,"p",undefined,"line");add(line,"span","Repeat "+r.repeat);
-    add(line,"strong",r.outcome.replaceAll("_"," "));
+    const verdict = r.outcome==="limit_exceeded" ? "Call limit · correct files" :
+      r.outcome==="wrong_answer" ? "No output · unchanged files" : "Passed";
+    add(line,"strong",verdict);
   }
   if(task===excerpt.trial.task&&arm===excerpt.trial.arm){
     add(pane,"small","Reviewed excerpt · repeat "+excerpt.trial.repeat+" · truncated");
