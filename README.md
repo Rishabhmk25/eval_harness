@@ -18,7 +18,36 @@ ReAct finished within budget on 22 trials in each run, although all 30 sets of f
 
 The primary score requires correct files **and** a finish within budget. Direct gets the editable file and one generation. ReAct can inspect the project and public tests, run commands, and revise its work. Those differences and the small task set limit what the scores tell us about either approach.
 
+### Published benchmark summary
+
+| Metric | Original B1 (8,192 cap) | Follow-up (16,384 cap) |
+| --- | ---: | ---: |
+| Matched pairs (10 coding tasks × 3 repeats) | 30/30 | 30/30 |
+| ReAct within-budget passes (`graded correct`) | 22/30 — 73.3% (`30/30`) | 22/30 — 73.3% (`30/30`) |
+| Direct within-budget passes (`empty replies`) | 18/30 — 60.0% (`12`) | 24/30 — 80.0% (`6`) |
+| Direct minus ReAct (95% paired bootstrap CI) | −13.33 pp (−46.67 to +20.00) | +6.67 pp (−10.00 to +30.00) |
+| Total tokens (`ReAct` / `Direct`) | 492,657 (`369,198` / `123,459`) | 585,282 (`371,229` / `214,053`) |
+| Median active time (`ReAct` / `Direct`) | 7.88 s / 1.54 s | 7.57 s / 1.71 s |
+| Unresolved charge holds | 0 | 0 |
+
 [Compare the two runs](BENCHMARKS.md#output-limit-follow-up) · [Inspect 120 trial records](results/output_limit/trials.json) · [Call-budget ablation](experiments/call_budget.md) · [Read the scoring rules](docs/design.md)
+
+### Call-budget pilot and roadmap
+
+Before running the full Cerebras ablation, we ran a single-task Inferway smoke check using [call_budget_pilot.yaml](experiments/call_budget_pilot.yaml) (`qwen/qwen4-35b-a3b-uncensored`, `practice/is_palindrome`, `max_model_calls: 6`, `output_limit: 4096`). Both arms passed with `8/8` requests settled (`8,554` tokens, `0` open holds; model revision unverified):
+
+| Arm | Outcome | Model calls | Active time | Tokens (`prompt` / `completion`) | `budget_notice` events |
+| --- | --- | ---: | ---: | ---: | --- |
+| `react` | `passed` | 5 | 14.18 s | 5,895 (`4,799` / `1,096`) | 0 |
+| `react_budget` | `passed` | 3 | 7.61 s | 2,659 (`2,103` / `556`) | 2 (`5 of 6`, `4 of 6` remaining) |
+
+This is a **plumbing smoke check, not a benchmark result**: raw records remain private (not covered by `make verify-results`), `n = 1` cannot distinguish the arms, and stopping on call 3 of 6 did **not** trigger the 1-call-remaining final warning live.
+
+| Next experiment | Plan | Status |
+| --- | --- | --- |
+| Final-call warning smoke check | Tighten `max_model_calls` or pick a call-10 task on Inferway | Pending |
+| Call-budget visibility ablation (`react` vs `react_budget`, 60 trials) | [call_budget.yaml](experiments/call_budget.yaml) · [protocol](experiments/call_budget.md) | Planned (not yet run on Cerebras) |
+| Multi-file coding repairs (5 two-module tasks) | [multifile.yaml](experiments/multifile.yaml) · [tasks](tasks/multifile) | Controls verified offline; not yet live-scored |
 
 ## Quickstart
 
