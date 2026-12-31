@@ -15,6 +15,17 @@ make test
 make lint
 ```
 
+## Quick review path (no credentials required)
+
+```bash
+make setup
+make demo
+make verify-results
+```
+
+- **Verified B1 results**: see [RELEASE_NOTES.md](RELEASE_NOTES.md), [summary.json](results/B1/b1-a7ee0bc3/summary.json), and [DISTRIBUTION.json](results/B1/b1-a7ee0bc3/DISTRIBUTION.json).
+- **License**: [MIT](LICENSE).
+
 ## Docker images
 
 ```bash

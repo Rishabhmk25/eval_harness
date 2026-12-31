@@ -1034,22 +1034,22 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t9-1"></a>
 
-- [ ] **T9.1 · Export.** *.1 Sol High · .2 Helium* — Automate the reviewed export from M5.
+- [x] **T9.1 · Export.** *.1 Sol High · .2 Helium* — Automate the reviewed export from M5.
   - [x] **T9.1.1 · Allowlist.** *Sol High* — Implement `harness export RUN_ID`. Exclude raw requests, sensitive tool output, credentials, environment data and private tests. Check nested seeded secrets are absent.
     - `harness export RUN_ID` prepares the private B1 candidate. After inspection, `harness export RUN_ID --publish-reviewed` rebuilds the four allowed files and checks byte equality before publication. A temporary offline export of `b1-a7ee0bc3` matched all four reviewed files exactly. Nested seeded secrets, private tests and extra files stayed out. Candidate tampering blocked publication. Pytest passed 255 non-Docker and 44 Docker tests. Ruff and mypy passed.
-  - [ ] **T9.1.2 · Distribution.** *Helium* — Review licenses and permitted data fields. Confirm the bundle declares which reproduction modes it supports.
+  - [x] **T9.1.2 · Distribution.** *Helium* — Review licenses and permitted data fields. Confirm the bundle declares which reproduction modes it supports.
 
 <a id="task-t9-2"></a>
 
-- [ ] **T9.2 · Verify.** *Helium* — Make report regeneration independently testable.
-  - [ ] **T9.2.1 · Rebuild.** *Helium* — Implement `make verify-results` and compare trial IDs, selected attempts, denominators, estimates and intervals against the published table.
-  - [ ] **T9.2.2 · Negative control.** *Helium* — Alter a temporary copy of one record. Confirm verification detects the change and an untouched copy still passes.
+- [x] **T9.2 · Verify.** *Helium* — Make report regeneration independently testable.
+  - [x] **T9.2.1 · Rebuild.** *Helium* — Implement `make verify-results` and compare trial IDs, selected attempts, denominators, estimates and intervals against the published table.
+  - [x] **T9.2.2 · Negative control.** *Helium* — Alter a temporary copy of one record. Confirm verification detects the change and an untouched copy still passes.
 
 <a id="task-t9-3"></a>
 
-- [ ] **T9.3 · Release.** *Helium* — Complete the section 7 publication checklist.
-  - [ ] **T9.3.1 · Clean checkout.** *Helium* — Run the documented demo and report rebuild with no credentials. Verify all links and commands.
-  - [ ] **T9.3.2 · Release notes.** *Helium* — Walk through one unexpected result and its limits. Verify the code and pack revisions match the release tag before publishing.
+- [x] **T9.3 · Release.** *Helium* — Complete the section 7 publication checklist.
+  - [x] **T9.3.1 · Clean checkout.** *Helium* — Run the documented demo and report rebuild with no credentials. Verify all links and commands.
+  - [x] **T9.3.2 · Release notes.** *Helium* — Walk through one unexpected result and its limits. Verify the code and pack revisions match the release tag before publishing.
 
 ## 6. Experiment plan
 

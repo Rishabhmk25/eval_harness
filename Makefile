@@ -1,4 +1,4 @@
-.PHONY: setup test lint images demo
+.PHONY: setup test lint images demo verify-results
 
 setup:
 	uv sync --locked
@@ -17,3 +17,6 @@ images:
 
 demo:
 	uv run python -c "import json; from pathlib import Path; from harness.dashboard.app import build_overview, load_bundle; print(json.dumps(build_overview(load_bundle(Path('fixtures/demo/bundle.json'))), indent=2))"
+
+verify-results:
+	uv run python -m scripts.verify_results results/B1/b1-a7ee0bc3
