@@ -903,10 +903,10 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t4-4"></a>
 
-- [ ] **T4.4 · Preflight.** *Helium* — Build `harness doctor` and connect the gateway pilot in section 2.5.
-  - [ ] **T4.4.1 · Offline doctor.** *Helium* — Inspect isolation, effective resource limits, SELinux, images, disk headroom and stale resources. Follow section 4.3 and report uncertain ownership without deletion. Verify the offline command makes zero provider calls.
-  - [ ] **T4.4.2 · Live probe.** *Helium* — Require `--live` for a probe. Check identity, tool format, usage, output caps and configured quotas. Use stubs to test missing capabilities, an identity mismatch and separate two-request and 4,000-token ceilings.
-  - [ ] **T4.4.3 · Pilot.** *Helium* — Prepare `experiments/pilot.yaml` with two practice trials, one worker and one attempt each. Check 20 transmissions and 60,000 provider tokens as pilot ceilings. Route the built-in host adapter via a scoped gateway client for this pilot. Keep the M1 smoke result separate.
+- [x] **T4.4 · Preflight.** *Helium* — Build `harness doctor` and connect the gateway pilot in section 2.5.
+  - [x] **T4.4.1 · Offline doctor.** *Helium* — Inspect isolation, effective resource limits, SELinux, images, disk headroom and stale resources. Follow section 4.3 and report uncertain ownership without deletion. Verify the offline command makes zero provider calls.
+  - [x] **T4.4.2 · Live probe.** *Helium* — Require `--live` for a probe. Check identity, tool format, usage, output caps and configured quotas. Use stubs to test missing capabilities, an identity mismatch and separate two-request and 4,000-token ceilings.
+  - [x] **T4.4.3 · Pilot.** *Helium* — Prepare `experiments/pilot.yaml` with two practice trials, one worker and one attempt each. Check 20 transmissions and 60,000 provider tokens as pilot ceilings. Route the built-in host adapter via a scoped gateway client for this pilot. Keep the M1 smoke result separate.
 
 **Isolation boundary.** Docker internal networks can still reach appropriately configured host services. Docker also leaves CPU and memory unrestricted by default. Verify the effective settings on the intended worker. Keep control of the daemon with trusted code. [Docker networking](https://docs.docker.com/reference/cli/docker/network/create/) · [Resource constraints](https://docs.docker.com/engine/containers/resource_constraints/) · [Daemon security](https://docs.docker.com/engine/security/)
 
@@ -916,31 +916,31 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t5-1"></a>
 
-- [ ] **T5.1 · CLI adapter.** *Helium* — Implement the containerized CLI adapter.
-  - [ ] **T5.1.1 · Launch contract.** *Helium* — Pin image, argv, workdir, prompt transport, scoped credential, gateway URL and outputs. Test a scripted CLI producing the expected file.
-  - [ ] **T5.1.2 · Process results.** *Helium* — Bound logs and preserve stop evidence, including exit status, runner signals and container OOM state. Verify the same status can represent different causes under section 3.1.
+- [x] **T5.1 · CLI adapter.** *Helium* — Implement the containerized CLI adapter.
+  - [x] **T5.1.1 · Launch contract.** *Helium* — Pin image, argv, workdir, prompt transport, scoped credential, gateway URL and outputs. Test a scripted CLI producing the expected file.
+  - [x] **T5.1.2 · Process results.** *Helium* — Bound logs and preserve stop evidence, including exit status, runner signals and container OOM state. Verify the same status can represent different causes under section 3.1.
 
 <a id="task-t5-2"></a>
 
-- [ ] **T5.2 · Containerize ReAct.** *Helium* — Move ReAct into the same adapter path.
-  - [ ] **T5.2.1 · Container parity.** *Helium* — Run the same adapter and scripted fixtures with host and container launch wiring. Compare output digests, logical usage and grades. Verify the container has no provider key or host Docker control.
-  - [ ] **T5.2.2 · Direct baseline.** *Helium* — Provide the same task and starter context to one model call without iterative tools. Verify only one call occurs and label its different capabilities.
+- [x] **T5.2 · Containerize ReAct.** *Helium* — Move ReAct into the same adapter path.
+  - [x] **T5.2.1 · Container parity.** *Helium* — Run the same adapter and scripted fixtures with host and container launch wiring. Compare output digests, logical usage and grades. Verify the container has no provider key or host Docker control.
+  - [x] **T5.2.2 · Direct baseline.** *Helium* — Provide the same task and starter context to one model call without iterative tools. Verify only one call occurs and label its different capabilities.
 
 <a id="task-t5-3"></a>
 
 - [ ] **T5.3 · External adapters.** *Helium* — Integrate one external agent before adding any optional second adapter.
-  - [ ] **T5.3.1 · Compatibility.** *Helium* — Start with [mini-swe-agent](https://mini-swe-agent.com/latest/), a coding agent. Check release-specific non-interactive launch, provider override, retries, telemetry, streaming and local execution. Pin a working version or record the blocker.
-  - [ ] **T5.3.2 · Integration.** *Helium* — Route the adapter through the gateway. Verify with fixtures that direct provider access and fallback inference paths are disabled.
+  - [x] **T5.3.1 · Compatibility.** *Helium* — Start with [mini-swe-agent](https://mini-swe-agent.com/latest/), a coding agent. Check release-specific non-interactive launch, provider override, retries, telemetry, streaming and local execution. Pin a working version or record the blocker.
+  - [x] **T5.3.2 · Integration.** *Helium* — Route the adapter through the gateway. Verify with fixtures that direct provider access and fallback inference paths are disabled.
   - [ ] **T5.3.3 · Practice checks.** *Helium* — Run both practice tasks. Verify gateway usage and file outputs. Optionally adapt [smolagents](https://huggingface.co/docs/smolagents/en/index), a Python agent library, through its own pinned non-interactive wrapper.
 
 <a id="task-t5-4"></a>
 
-- [ ] **T5.4 · Compatibility matrix.** *Helium* — Publish supported task packs, tool visibility, prompt customization, usage source and enforcement mode per adapter. Use `unavailable` for metrics you cannot observe. **Test** missing tool logs never produce a zero error rate.
+- [x] **T5.4 · Compatibility matrix.** *Helium* — Publish supported task packs, tool visibility, prompt customization, usage source and enforcement mode per adapter. Use `unavailable` for metrics you cannot observe. **Test** missing tool logs never produce a zero error rate.
 
 <a id="task-t5-5"></a>
 
 - [ ] **T5.5 · First résumé release.** *.1–.2 Helium · .3 Sol High · .4 Helium* — Deliver the first résumé release using B1. Keep private artifacts out of Git.
-  - [ ] **T5.5.1 · Freeze.** *Helium* — Freeze the B1 experiment card, split, digests, model policy, host profile, retry settings and both run ceilings in `experiments/agents.yaml`. Verify 60 planned trials and 30 pairs. Run B0 separately.
+  - [x] **T5.5.1 · Freeze.** *Helium* — Freeze the B1 experiment card, split, digests, model policy, host profile, retry settings and both run ceilings in `experiments/agents.yaml`. Verify 60 planned trials and 30 pairs. Run B0 separately.
   - [ ] **T5.5.2 · Run.** *Helium* — Execute the frozen descriptive pilot and retain every attempt. Reconcile trial and request counts, total usage, held charges, revision warnings and coverage. Report the paired interval with ten underlying tasks.
   - [ ] **T5.5.3 · Review.** *Sol High* — Export only allowlisted per-trial fields and one sanitized trace excerpt. Check for private test data and seeded secrets. Document commands and limitations in the README.
   - [ ] **T5.5.4 · Verify.** *Helium* — Recompute the paired table from the reviewed data in a clean checkout without credentials. Include only measured claims.

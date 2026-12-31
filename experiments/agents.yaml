@@ -1,0 +1,40 @@
+schema_version: 1
+name: b1_agents
+mode: live
+split: development
+tasks:
+  - coding/atomic_export
+  - coding/cache_scope
+  - coding/config_layers
+  - coding/cursor_pages
+  - coding/decimal_totals
+  - coding/join_orders
+  - coding/retry_policy
+  - coding/stable_rank
+  - coding/stream_records
+  - coding/time_windows
+arms:
+  - id: react
+    adapter: react
+    provider: nvidia
+    model: qwen/qwen4-35b-a3b
+    sampling: {temperature: 0}
+  - id: direct
+    adapter: direct
+    provider: nvidia
+    model: qwen/qwen4-35b-a3b
+    sampling: {temperature: 0}
+limits:
+  max_model_calls: 10
+  max_tokens: 30000
+  active_timeout_s: 300
+  hard_timeout_s: 900
+  grade_timeout_s: 30
+repeats: 3
+concurrency: 1
+max_attempts: 1
+max_transport_attempts: 4
+max_upstream_requests: 750
+max_total_tokens: 1800000
+schedule_seed: 42
+analysis: {bootstrap_samples: 10000, seed: 42, min_coverage: 0.90}

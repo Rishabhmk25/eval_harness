@@ -73,6 +73,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("pack", type=Path)
     p_val.add_argument("--write-inventory", action="store_true")
 
+    p_doc = sub.add_parser("doctor", help="Inspect host isolation, images, and headroom.")
+    p_doc.add_argument("--live", action="store_true", help="Run a capped live provider probe.")
+    p_doc.add_argument("--experiment", type=Path, default=None)
+    p_doc.add_argument("--max-requests", type=int, default=2)
+    p_doc.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    p_doc.add_argument("--json", action="store_true")
+
     return parser
 
 
@@ -230,6 +237,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             results = validate_pack(args.pack, write_inventory=args.write_inventory)
             print(f"Validated {len(results)} tasks in {args.pack}")
+            return 0
+
+        if args.command == "doctor":
+            from harness.doctor import format_doctor_report, run_offline_doctor
+
+            report = run_offline_doctor(runs_dir=args.runs_dir)
+            print(format_doctor_report(report, as_json=args.json), end="")
+            if not report.ok:
+                return 1
+            if args.live:
+                print("Live probe requires explicit provider/model execution via run_live_probe.")
+                return 2
             return 0
 
     except (PlanError, ReplayError, ValueError, FileNotFoundError) as exc:

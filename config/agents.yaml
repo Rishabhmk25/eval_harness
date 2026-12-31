@@ -1,0 +1,29 @@
+agents:
+  react:
+    adapter: react
+    image: eval-harness-react:base
+    command: ["python", "-m", "harness.adapters.react"]
+    capabilities:
+      iterative_tools: true
+      tool_log_visibility: full
+      usage_source: gateway
+      enforcement_mode: gateway_authoritative
+  direct:
+    adapter: direct
+    image: eval-harness-react:base
+    command: ["python", "-m", "harness.adapters.direct"]
+    capabilities:
+      iterative_tools: false
+      tool_log_visibility: unavailable
+      usage_source: gateway
+      enforcement_mode: gateway_authoritative
+  mini-swe-agent:
+    adapter: cli
+    image: eval-harness-mini-swe-agent:pinned
+    command: ["mini-swe-agent", "--non-interactive", "--no-telemetry"]
+    status: blocked_external_package
+    capabilities:
+      iterative_tools: true
+      tool_log_visibility: unavailable
+      usage_source: gateway
+      enforcement_mode: gateway_authoritative
