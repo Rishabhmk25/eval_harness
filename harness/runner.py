@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.artifacts import AttemptWriter, ReplayError
-from harness.budgets import RecoveryError
+from harness.budgets import AttemptLimitExceeded, RecoveryError
 from harness.budgets import RunCeilingExceeded as RunCeilingExceeded
 from harness.llm import LLMError
 from harness.planner import ExperimentManifest, PlannedTrial
@@ -219,6 +219,7 @@ def run_single_attempt(
             try:
                 result = adapter.solve(public, ctx)
             except (
+                AttemptLimitExceeded,
                 DockerError,
                 LLMError,
                 OSError,
@@ -265,6 +266,8 @@ def run_single_attempt(
                 infra = message = type(exc).__name__
     except (ReplayError, RecoveryError, DailyQuotaExceeded, RunCeilingExceeded):
         raise
+    except AttemptLimitExceeded as exc:
+        limit = str(exc)
     except InvalidSubmission as exc:
         grade = Grade(False, "invalid_submission")
         message = str(exc)

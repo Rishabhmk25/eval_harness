@@ -245,6 +245,7 @@ class RateLimiter:
         estimated_input_tokens: int = 0,
         max_output_tokens: int = 0,
         reservation_id: str | None = None,
+        on_reserve: Callable[[TokenReservation], None] | None = None,
         blocking: bool = True,
         deadline_monotonic: float | None = None,
     ) -> TokenReservation:
@@ -269,6 +270,13 @@ class RateLimiter:
                     reservation = TokenReservation(tx_id, required, now)
                     if self._daily:
                         self._daily.reserve(reservation)
+                    if on_reserve:
+                        try:
+                            on_reserve(reservation)
+                        except BaseException:
+                            if self._daily:
+                                self._daily.settle(tx_id, None, reservation.quota_day)
+                            raise
                     self._requests.append(reservation)
                     return reservation
                 if not blocking:

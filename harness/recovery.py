@@ -101,6 +101,10 @@ def _reconcile(directory: Path, histories: list[History], client: DockerClient) 
         args.extend(["--filter", f"label={key}={value}"])
     ids: list[str] = []
     try:
+        if (directory / "gateway.json").exists():
+            from harness.proxy.network import cleanup_gateway
+
+            cleanup_gateway(directory, client)
         ids = docker(client, args).splitlines()
         for cid in ids:
             if not re.fullmatch("[0-9a-f]{64}", cid):

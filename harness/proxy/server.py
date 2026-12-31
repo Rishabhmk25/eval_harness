@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from harness.artifacts import ReplayError
-from harness.budgets import RecoveryError, RunCeilingExceeded
+from harness.budgets import AttemptLimitExceeded, RecoveryError, RunCeilingExceeded
 from harness.llm import FakeLLM, LLMError, OpenAICompatibleLLM
 from harness.proxy.accounting import GatewayAccounting
 from harness.proxy.identity import AttemptCredentials, CredentialError
@@ -249,7 +249,10 @@ class GatewayServer(HTTPServer):
             self.policy.check_client(resolved_llm)
         self._replay = replay
         self.llm: LLM = resolved_llm
-        self.credentials = AttemptCredentials(clock=clock)
+        self.credentials = AttemptCredentials(
+            clock=clock,
+            register=llm.journal.register if isinstance(llm, GatewayAccounting) else None,
+        )
         super().__init__(server_address, _GatewayHandler)
 
 
@@ -331,6 +334,9 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                 409,
                 {"error": {"type": "replay_divergence", "message": str(exc)}},
             )
+            return
+        except AttemptLimitExceeded as exc:
+            self._send_json(429, {"error": {"type": "limit_exceeded", "message": str(exc)}})
             return
         except (RunCeilingExceeded, DailyQuotaExceeded):
             self._send_json(429, {"error": {"message": "Shared quota exhausted"}})

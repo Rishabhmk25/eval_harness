@@ -268,6 +268,7 @@ def run_plan(
             arm = arms[job.trial.arm_id]
             llm: LLM
             if account:
+                account.journal.register(job.writer.identity.attempt_key, job.trial.limits)
                 llm = account.client(
                     arm.sampling,
                     attempt_key=job.writer.identity.attempt_key,

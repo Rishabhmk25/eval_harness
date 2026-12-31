@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from harness.llm import ScopedCallContext
 from harness.tasks import validate_relative_posix_path
+from harness.types import Limits
 
 if TYPE_CHECKING:
     from harness.runner import AttemptIdentity
@@ -34,8 +35,14 @@ class _Grant:
 class AttemptCredentials:
     """One active credential per attempt. Rotation keeps the attempt's call sequence."""
 
-    def __init__(self, *, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        register: Callable[[str, Limits], None] | None = None,
+    ) -> None:
         self._clock = clock
+        self._register = register
         self._lock = threading.Lock()
         self._run_id: str | None = None
         self._grants: dict[bytes, _Grant] = {}
@@ -43,7 +50,12 @@ class AttemptCredentials:
         self._sequences: dict[str, int] = {}
 
     def issue(
-        self, identity: AttemptIdentity, *, peer_ip: str = "127.0.0.1", ttl_s: float = 300
+        self,
+        identity: AttemptIdentity,
+        *,
+        peer_ip: str = "127.0.0.1",
+        ttl_s: float = 300,
+        limits: Limits | None = None,
     ) -> str:
         """Return the token once. Only its digest stays in the gateway."""
         if type(ttl_s) not in (int, float) or not 0 < ttl_s <= 900:
@@ -63,6 +75,8 @@ class AttemptCredentials:
         with self._lock:
             if self._run_id is not None and self._run_id != identity.run_id:
                 raise ValueError("Credential belongs to another run")
+            if self._register:
+                self._register(key, limits or Limits(10, 30000, 300, 900, 30))
             self._run_id = identity.run_id
             self._remove(key)
             self._grants[digest] = _Grant(key, peer, self._clock() + ttl_s)

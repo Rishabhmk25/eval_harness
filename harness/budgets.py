@@ -6,11 +6,17 @@ import hashlib
 import json
 import os
 import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from harness.artifacts import _publish
-from harness.types import RunPolicy
+from harness.types import Limits, RunPolicy
+
+
+class AttemptLimitExceeded(RuntimeError):
+    """A logical call or token allowance has been exhausted."""
 
 
 class RunCeilingExceeded(RuntimeError):
@@ -28,7 +34,14 @@ class AdmissionJournal:
         self.head = directory / "admission.head"
         self.checksum = hashlib.sha256()
         self.policy = policy
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.persist: Callable[[dict[str, Any]], None] | None = None
+        self.limits: dict[str, Limits] = {}
+        self._serial: dict[str, threading.Lock] = {}
+        self.attempts: dict[str, str] = {}
+        self.overruns: set[str] = set()
+        self.limit_failures: dict[str, str] = {}
+        self._calls_by_tx: dict[str, tuple[str, str]] = {}
         self.logical_calls: dict[tuple[str, str], int] = {}
         self.holds: dict[str, int] = {}
         self.settled: dict[str, int] = {}
@@ -63,6 +76,8 @@ class AdmissionJournal:
         if self.seq == 0:
             if action != "open":
                 raise RecoveryError("Missing journal header")
+        elif action == "limit":
+            self.limit_failures.setdefault(entry["attempt_key"], entry["reason"])
         elif action == "logical_call":
             key = (entry["attempt_key"], entry["call_id"])
             if not all(isinstance(part, str) and part for part in key) or key in self.logical_calls:
@@ -87,21 +102,38 @@ class AdmissionJournal:
                     ):
                         raise RecoveryError("Invalid logical call transmission")
                     self.logical_calls[key] = index
+                    self._calls_by_tx[tx] = key
+                self.attempts[tx] = entry["attempt_key"]
                 self.holds[tx] = tokens
             elif action == "settle" and tx in self.holds:
+                if entry.get("overrun"):
+                    self.overruns.add(self.attempts[tx])
+                    self.limit_failures[self.attempts[tx]] = "max_tokens"
                 self.settled[tx] = tokens
                 del self.holds[tx]
             elif action == "cancel" and tx in self.holds and tokens == 0:
                 self.cancelled.add(tx)
+                call = self._calls_by_tx.get(tx)
+                if call and self.logical_calls[call] == 1:
+                    del self.logical_calls[call]
                 del self.holds[tx]
             else:
                 raise RecoveryError("Invalid reservation transition")
         self.seq += 1
 
     def _append(self, entry: dict[str, Any]) -> None:
-        self.failed = True
+        try:
+            self._persist(entry)
+        except BaseException:
+            self.failed = True
+            raise
+
+    def _persist(self, entry: dict[str, Any]) -> None:
         entry["seq"] = self.seq + 1
         self._apply(entry)
+        if self.persist:
+            self.persist(entry)
+            return
         line = (json.dumps(entry, allow_nan=False) + "\n").encode()
         with self.path.open("ab") as stream:
             stream.write(line)
@@ -109,7 +141,52 @@ class AdmissionJournal:
             os.fsync(stream.fileno())
         self.checksum.update(line)
         _publish(self.head, self.checksum.hexdigest(), mutable=True)
-        self.failed = False
+
+    def acknowledge(self, entry: dict[str, Any]) -> None:
+        """Runner persistence only. The gateway has already made the admission decision."""
+        with self.lock:
+            if self.failed or entry.get("seq") != self.seq + 1:
+                raise RecoveryError("Journal acknowledgment out of sequence")
+            self._append(entry)
+
+    def register(self, key: str, limits: Limits) -> None:
+        with self.lock:
+            if self.limits.setdefault(key, limits) != limits:
+                raise RecoveryError("Attempt limits changed")
+
+    @contextmanager
+    def serial(self, key: str) -> Iterator[None]:
+        with self.lock:
+            mutex = self._serial.setdefault(key, threading.Lock())
+        with mutex:
+            yield
+
+    def _spent(self, key: str) -> int:
+        return sum(
+            self.holds.get(tx, self.settled.get(tx, 0))
+            for tx, attempt in self.attempts.items()
+            if attempt == key
+        )
+
+    def output_cap(self, key: str, call_id: str, estimated_input: int, requested: int) -> int:
+        with self.lock:
+            if self.failed:
+                raise RecoveryError("Admission journal unavailable")
+            limits = self.limits.get(key)
+            if not limits:
+                return requested
+            if key in self.limit_failures:
+                raise AttemptLimitExceeded(self.limit_failures[key])
+            if (key, call_id) not in self.logical_calls and sum(
+                attempt == key for attempt, _ in self.logical_calls
+            ) >= limits.max_model_calls:
+                self._append({"action": "limit", "attempt_key": key, "reason": "max_model_calls"})
+                raise AttemptLimitExceeded("max_model_calls")
+            remaining = limits.max_tokens - self._spent(key) - estimated_input
+            if remaining < min(1, requested):
+                self._append({"action": "limit", "attempt_key": key, "reason": "max_tokens"})
+                raise AttemptLimitExceeded("max_tokens")
+            return min(remaining, requested)
 
     def _ceiling(self, required: int) -> str | None:
         if self.failed:
@@ -138,11 +215,14 @@ class AdmissionJournal:
     ) -> None:
         """Journal a logical call once, then its individual sends under the same lock."""
         with self.lock:
+            if call_id is not None:
+                self.output_cap(attempt_key, call_id, tokens, 0)
             reason = self._ceiling(tokens)
             if reason:
                 raise RunCeilingExceeded(reason)
             entry: dict[str, Any] = {
                 "action": "reserve",
+                "enforcement": "estimated",
                 "transmission_id": tx,
                 "tokens": tokens,
                 "attempt_key": attempt_key,
@@ -160,7 +240,21 @@ class AdmissionJournal:
             if self.failed:
                 raise RecoveryError("Admission journal unavailable")
             if self.settled.get(tx) != tokens:
-                self._append({"action": "settle", "transmission_id": tx, "tokens": tokens})
+                key = self.attempts[tx]
+                overrun = key in self.limits and (
+                    self._spent(key) - self.holds[tx] + tokens > self.limits[key].max_tokens
+                )
+                self._append(
+                    {
+                        "action": "settle",
+                        "transmission_id": tx,
+                        "tokens": tokens,
+                        "usage_source": "provider",
+                        "overrun": overrun,
+                    }
+                )
+                if overrun:
+                    raise AttemptLimitExceeded("max_tokens")
 
     def cancel_before_send(self, tx: str) -> None:
         with self.lock:

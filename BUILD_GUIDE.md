@@ -886,17 +886,20 @@ Use a fake upstream until T4.1a–e, T4.2 and T4.3 pass. The M4 pilot uses the s
 
 <a id="task-t4-2"></a>
 
-- [ ] **T4.2 · Networks.** *Astra High* — Use one shared gateway container with one process per run. Connect each attempt over its own labeled internal network, with no forwarding between networks.
-  - [ ] **T4.2.1 · Connectivity.** *Astra High* — Connect only the agent and gateway to the attempt network. Only the gateway also has provider egress. Test a fake gateway request and blocked external and peer connections.
-  - [ ] **T4.2.2 · Boundaries.** *Astra High* — Publish no ports. Keep control endpoints off agent networks. Use a tested host policy or isolated disposable worker. Verify a controlled host test service is blocked and a synthetic provider key is absent from the agent.
-  - [ ] **T4.2.3 · Cleanup.** *Astra High* — Cancel one of two concurrent attempts. Verify its credential and network are gone while the other attempt continues. Simulate runner loss, reconcile stale resources and remove the gateway at run end.
+- [x] **T4.2 · Networks.** *Astra High* — Use one shared gateway container with one process per run. Connect each attempt over its own labeled internal network, with no forwarding between networks.
+  - [x] **T4.2.1 · Connectivity.** *Astra High* — Connect only the agent and gateway to the attempt network. Only the gateway also has provider egress. Test a fake gateway request and blocked external and peer connections.
+  - [x] **T4.2.2 · Boundaries.** *Astra High* — Publish no ports. Keep control endpoints off agent networks. Use a tested host policy or isolated disposable worker. Verify a controlled host test service is blocked and a synthetic provider key is absent from the agent.
+  - [x] **T4.2.3 · Cleanup.** *Astra High* — Cancel one of two concurrent attempts. Verify its credential and network are gone while the other attempt continues. Simulate runner loss, reconcile stale resources and remove the gateway at run end.
+  - Build the gateway with `uv run python docker/gateway/build.py` after the ReAct base image, or use `make images`. The runner uses `harness.proxy.network.gateway_run` and `run.attempt(writer, limits)`. Docker 29.10.2 verified isolated internal bridges, disabled forwarding, private Unix socket control, and blocked connections to a host listener and a peer. Revocation returned HTTP 401 from the same agent before disconnect. Repeated runner-loss cleanup removed the labeled containers, networks and private sockets.
 
 <a id="task-t4-3"></a>
 
-- [ ] **T4.3 · Enforce budgets.** *Astra High* — Make the gateway authoritative for model budgets while the runner enforces time.
-  - [ ] **T4.3.1 · Atomic admission.** *Astra High* — Reserve attempt, account and run allowances under one lock. Require durable acknowledgment before dispatch. Test the final-call race, both run caps, a journal-write failure and denied excess traffic.
-  - [ ] **T4.3.2 · Usage.** *Astra High* — Clamp output and reconcile reported usage once per transmission. Flag estimated limits and overruns. Verify a lost response retains its uncertain charge, including after restart.
-  - [ ] **T4.3.3 · Termination.** *Astra High* — Test cancellation before and after sending. Kill the test gateway mid-request, stop new calls, preserve holds and mark affected undecided attempts as infrastructure errors. Resume without replenishing spend.
+- [x] **T4.3 · Enforce budgets.** *Astra High* — Make the gateway authoritative for model budgets while the runner enforces time.
+  - [x] **T4.3.1 · Atomic admission.** *Astra High* — Reserve attempt, account and run allowances under one lock. Require durable acknowledgment before dispatch. Test the final-call race, both run caps, a journal-write failure and denied excess traffic.
+  - [x] **T4.3.2 · Usage.** *Astra High* — Clamp output and reconcile reported usage once per transmission. Flag estimated limits and overruns. Verify a lost response retains its uncertain charge, including after restart.
+  - [x] **T4.3.3 · Termination.** *Astra High* — Test cancellation before and after sending. Kill the test gateway mid-request, stop new calls, preserve holds and mark affected undecided attempts as infrastructure errors. Resume without replenishing spend.
+  - Admission waits for the runner to persist each reservation. Token enforcement uses estimated input and bounded output. A forced gateway exit during a fake provider request produced `infra_error` and retained the uncertain charge after restart.
+  - `pytest tests/ -m "not docker"` passed 228 tests. `pytest tests/ -m docker` passed 42 tests before the cancellation test was added. `pytest tests/docker/test_gateway.py` then passed all four gateway tests, for 43 distinct Docker tests. Ruff and mypy passed. Inference used fake providers.
 
 <a id="task-t4-4"></a>
 

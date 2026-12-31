@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 
 from harness.budgets import AdmissionJournal
-from harness.ratelimit import DailyQuotaExceeded, QuotaError, RateLimiter
+from harness.ratelimit import DailyQuotaExceeded, QuotaError, RateLimiter, TokenReservation
 from harness.types import CallContext, CallEvidence, Reply, Usage
 
 _PLACEHOLDER_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -531,6 +531,19 @@ class OpenAICompatibleLLM:
     ) -> Reply:
         scope = ctx if isinstance(ctx, ScopedCallContext) else None
         attempt_key = scope.attempt_key if scope else self.attempt_key
+        if self._journal:
+            with self._journal.serial(attempt_key):
+                return self._chat(messages, tools, ctx, attempt_key)
+        return self._chat(messages, tools, ctx, attempt_key)
+
+    def _chat(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        ctx: CallContext,
+        attempt_key: str,
+    ) -> Reply:
+        scope = ctx if isinstance(ctx, ScopedCallContext) else None
         transport = (
             self._transport if self._transport is not None else self._build_default_transport()
         )
@@ -553,28 +566,32 @@ class OpenAICompatibleLLM:
                 scope.check_active()
             reservation = None
             if self._account_limiter is not None:
+                output = self._max_output_tokens or 0
+                if self._journal:
+                    output = self._journal.output_cap(attempt_key, ctx.call_id, estimate, output)
+                    payload["max_tokens"] = output
+
+                def persist(res: TokenReservation, index: int = tx_index) -> None:
+                    if self._journal:
+                        self._journal.reserve(
+                            res.id,
+                            res.reserved_tokens,
+                            attempt_key,
+                            call_id=ctx.call_id,
+                            transmission_index=index,
+                        )
+
                 try:
                     reservation = self._account_limiter.acquire(
                         estimated_input_tokens=estimate,
-                        max_output_tokens=self._max_output_tokens or 0,
+                        max_output_tokens=output,
                         deadline_monotonic=self._deadline_monotonic,
+                        on_reserve=persist,
                     )
                 except DailyQuotaExceeded:
                     raise
                 except QuotaError as exc:
                     raise PermanentLLMError(str(exc)) from exc
-                if self._journal:
-                    try:
-                        self._journal.reserve(
-                            reservation.id,
-                            reservation.reserved_tokens,
-                            attempt_key,
-                            call_id=ctx.call_id,
-                            transmission_index=tx_index,
-                        )
-                    except Exception:
-                        self._account_limiter.cancel_before_send(reservation)
-                        raise
             remaining = (
                 self._deadline_monotonic - self._clock()
                 if self._deadline_monotonic is not None
