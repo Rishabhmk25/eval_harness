@@ -187,7 +187,10 @@ def format_chat_completion(
             {
                 "index": 0,
                 "message": dict(reply.message),
-                "finish_reason": ("tool_calls" if reply.message.get("tool_calls") else "stop"),
+                "finish_reason": (
+                    (reply.evidence.finish_reason if reply.evidence else None)
+                    or ("tool_calls" if reply.message.get("tool_calls") else "stop")
+                ),
             }
         ],
         "usage": usage_payload,

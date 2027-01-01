@@ -59,6 +59,11 @@ def build_external_launch_spec(
             raise ValueError(
                 f"Direct provider/fallback environment variables are forbidden: {leaked}"
             )
+        protected = sorted(set(env_overrides) & set(sanitized_env))
+        if protected:
+            raise ValueError(
+                f"Cannot override disabled telemetry/streaming/fallback settings: {protected}"
+            )
         sanitized_env.update(env_overrides)
 
     return CLILaunchSpec(

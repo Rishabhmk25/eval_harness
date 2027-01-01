@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import os
 import random
 import re
@@ -183,8 +184,8 @@ def load_provider_config(
         timeout_s = float(timeout_raw)
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"timeout_s must be a positive number, got {timeout_raw!r}") from exc
-    if timeout_s <= 0:
-        raise ConfigError(f"timeout_s must be positive, got {timeout_s}")
+    if not math.isfinite(timeout_s) or timeout_s <= 0:
+        raise ConfigError(f"timeout_s must be a positive finite number, got {timeout_s}")
 
     reset_tz = raw.get("reset_timezone")
     if reset_tz is not None and not isinstance(reset_tz, str):
@@ -695,12 +696,6 @@ class OpenAICompatibleLLM:
             self.drift_events.append(drift)
             if drift.status == "model_mismatch" and self._journal:
                 self._journal.pause_identity(attempt_key)
-            if (
-                self.after_send
-                and reply.usage.prompt_tokens is not None
-                and (reply.usage.completion_tokens is not None)
-            ):
-                self.after_send(held, reply.usage.prompt_tokens + reply.usage.completion_tokens)
             if self._account_limiter is not None and reservation is not None:
                 prompt = reply.usage.prompt_tokens
                 completion = reply.usage.completion_tokens
@@ -708,6 +703,12 @@ class OpenAICompatibleLLM:
                     self._account_limiter.reconcile(reservation, actual_tokens=prompt + completion)
                     if self._journal:
                         self._journal.settle(reservation.id, prompt + completion)
+            if (
+                self.after_send
+                and reply.usage.prompt_tokens is not None
+                and (reply.usage.completion_tokens is not None)
+            ):
+                self.after_send(held, reply.usage.prompt_tokens + reply.usage.completion_tokens)
             if drift.status == "model_mismatch":
                 raise ModelDriftError(drift.message)
             if evidence.revision is not None and self._last_revision is None:

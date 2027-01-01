@@ -475,6 +475,7 @@ class ContainerSandbox:
         )
         self.remaining: Callable[[], float] | None = None
         self.container_id: str | None = None
+        self._pending_cleanup: str | None = None
         self._lock = threading.RLock()
 
     def _build_start_args(self) -> list[str]:
@@ -752,17 +753,17 @@ class ContainerSandbox:
     @_exclusive
     def stop(self) -> None:
         """Force-remove the container using a bounded control call. Idempotent."""
-        container_id = self.container_id
-        if container_id is None and self.config.name is None:
+        target = self.container_id or self._pending_cleanup or self.config.name
+        if target is None:
             return
-        target = container_id if container_id is not None else self.config.name
-        assert target is not None
         rm_args = ["rm", "--force", target]
         self.container_id = None
+        self._pending_cleanup = target
         proc = self.client.run(rm_args, timeout_s=self.config.control_timeout_s)
         if proc.returncode != 0:
             stderr = proc.stderr.decode("utf-8", errors="replace").strip()
             if "No such container" in stderr:
+                self._pending_cleanup = None
                 return
             raise DockerError(
                 f"Failed to remove container {target} ({proc.returncode}): {stderr}",
@@ -770,6 +771,7 @@ class ContainerSandbox:
                 returncode=proc.returncode,
                 stderr=stderr,
             )
+        self._pending_cleanup = None
 
     def __enter__(self) -> ContainerSandbox:
         self.start()

@@ -296,6 +296,10 @@ class RateLimiter:
                         self._daily.settle(active.id, None, active.quota_day)
                     del self._requests[index]
                     return
+            if reservation.settled:
+                raise QuotaError("Cannot cancel settled usage")
+            if self._daily:
+                self._daily.settle(reservation.id, None, reservation.quota_day)
 
     def _check_owner(self) -> None:
         if self._closed or os.getpid() != self._owner_pid:

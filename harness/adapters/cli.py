@@ -59,9 +59,19 @@ class CLIAdapter:
             f"{self.spec.credential_env}={self.scoped_token}",
             "TASK_PROMPT=" + task.prompt,
         ]
+        protected = {
+            "OPENAI_BASE_URL",
+            "TASK_PROMPT",
+            self.spec.credential_env,
+            "NVIDIA_API_KEY",
+            "GROQ_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "CEREBRAS_API_KEY",
+            "INFERWAY_API_KEY",
+        }
         for key, value in sorted(self.spec.env.items()):
-            # Never allow caller overrides to inject a host provider key directly.
-            if key in ("NVIDIA_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY"):
+            # Never allow caller overrides to inject host keys or override gateway-owned settings.
+            if key in protected:
                 continue
             env_pairs.append(f"{key}={value}")
         return ["env", *env_pairs, *self.spec.argv]

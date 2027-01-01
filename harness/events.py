@@ -150,8 +150,8 @@ class EventLog:
             )
             event = self.redactor.event(event)
             self.events.append(event)
-        if self._sink is not None:
-            self._sink(event)
+            if self._sink is not None:
+                self._sink(event)
         return event
 
     def record_model(

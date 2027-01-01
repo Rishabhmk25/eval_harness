@@ -96,7 +96,8 @@ def validate_tool_controls(directory: Path) -> int:
             session.invoke_tool(str(index), name, args)
         if session.grade(spec["answer"]).correctness is not expected:
             raise PackValidationError(f"Unexpected tool control result for {directory.name}")
-        if session.grade("incorrect").correctness:
+        wrong = "incorrect" if spec["answer"] != "incorrect" else "incorrect-alt"
+        if session.grade(wrong).correctness:
             raise PackValidationError(f"Wrong answer accepted for {directory.name}")
     return len(controls)
 
@@ -180,6 +181,10 @@ def validate_pack(
                 reference_passed=first.reference_passed,
                 starter_failed=first.starter_failed,
                 incomplete_failed=first.incomplete_failed,
+            )
+        elif task.expected_tests and first.expected_tests != task.expected_tests:
+            raise PackValidationError(
+                f"Test inventory diverged from frozen expected_tests.json for {task.task_key}"
             )
         results.append(first)
     return results

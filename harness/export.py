@@ -78,13 +78,14 @@ def prepare(directory: Path, *, publish: bool = False) -> Path:
             }
             records.append(row)
             if trace is None and trial.selected and trial.arm_id == "react":
+                attempt_number = trial.selected.identity["attempt_number"]
                 path = (
                     directory
                     / "trials"
                     / trial.arm_id
                     / trial.task_key
                     / str(trial.repeat)
-                    / "attempt-1"
+                    / f"attempt-{attempt_number}"
                     / "events.jsonl"
                 )
                 log = read_trace(path)
@@ -128,11 +129,13 @@ def prepare(directory: Path, *, publish: bool = False) -> Path:
         if meta.get("trace_version", 1) >= 2:
             names.append("gateway_image")
             with zipfile.ZipFile(directory / "source.zip") as archive:
-                files = {
+                source_hashes = {
                     name: hashlib.sha256(archive.read(name)).hexdigest()
                     for name in archive.namelist()
                 }
-                if len(files) != len(archive.namelist()) or digest(files) != meta.get("source"):
+                if len(source_hashes) != len(archive.namelist()) or digest(
+                    source_hashes
+                ) != meta.get("source"):
                     raise ValueError("Changed source snapshot")
         if (
             any(

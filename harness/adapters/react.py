@@ -230,7 +230,7 @@ class ReActAdapter:
         hashes = getattr(ctx, "output_hashes", {})
 
         def changed(name: str, args: Any, error: bool) -> bool:
-            if not self.detailed or error:
+            if error:
                 return False
             if name == "write_file":
                 path = args["path"]

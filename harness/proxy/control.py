@@ -53,3 +53,4 @@ def listen(path: Path, dispatch: Callable[[dict[str, Any]], Any]) -> Iterator[No
         finally:
             server.shutdown()
             worker.join()
+            path.unlink(missing_ok=True)

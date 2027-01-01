@@ -176,6 +176,11 @@ function render(){
 function inspect(){
   document.querySelectorAll("[data-arm]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.arm===arm && (!b.dataset.task||b.dataset.task===task)));
   const pane=byId("detail");pane.replaceChildren();
+  if(!task){
+    add(pane,"h3","No matching tasks");
+    add(pane,"small","Adjust the task filter to inspect trial outcomes.");
+    return;
+  }
   add(pane,"h3",labels[arm]+" · "+task.split("/")[1]);
   for(const r of rows(task,arm)){
     const line=add(pane,"p",undefined,"line");add(line,"span","Repeat "+r.repeat);

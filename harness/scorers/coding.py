@@ -240,7 +240,10 @@ class CodingScorer:
         self._verified = None
         try:
             files = _read_regular_tree(self.task_dir / "solution")
-            reference = Submission({path: data.decode("utf-8") for path, data in files.items()})
+            declared = set(task.output_files)
+            reference = Submission(
+                {path: data.decode("utf-8") for path, data in files.items() if path in declared}
+            )
             control = self._grade(task, reference)
         except (ValueError, OSError) as error:
             raise BrokenGrader(f"Invalid reference for {task.task_key}") from error

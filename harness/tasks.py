@@ -107,9 +107,11 @@ def validate_output_files(raw: Any) -> tuple[str, ...]:
 
 def _hash_directory(root: Path) -> list[dict[str, str]]:
     """Return sorted ``[{path, sha256}, ...]`` for regular files under ``root``."""
+    if root.is_symlink():
+        raise TaskValidationError(f"Expected regular directory (not symlink): {root}")
     if not root.exists():
         return []
-    if root.is_symlink() or not root.is_dir():
+    if not root.is_dir():
         raise TaskValidationError(f"Expected regular directory (not symlink): {root}")
     entries: list[dict[str, str]] = []
     for path in sorted(root.rglob("*"), key=lambda p: p.relative_to(root).as_posix()):
