@@ -1,0 +1,5 @@
+[
+  "hidden.test_cache_scope::test_same_item_two_tenants",
+  "hidden.test_cache_scope::test_same_item_two_locales",
+  "hidden.test_cache_scope::test_delimiter_collision_safe"
+]

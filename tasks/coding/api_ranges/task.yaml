@@ -1,0 +1,6 @@
+id: api_ranges
+split: development
+prompt: >-
+  Repair api_ranges.py. byte_range(header, size) returns (start, exclusive_stop) for one HTTP bytes range, or None for malformed or unsatisfiable input. Support inclusive ends, open ends and suffixes. Clip to the nonnegative resource size. Accept only ASCII decimal digits. Edit only api_ranges.py.
+output_files: [api_ranges.py]
+scorer: pytest

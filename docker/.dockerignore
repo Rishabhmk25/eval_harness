@@ -1,0 +1,7 @@
+**
+!shared/
+!shared/transfer.py
+!shared/deadline.py
+!grader/
+!grader/pytest.ini
+!grader/test_image.py

@@ -1,0 +1,6 @@
+id: api_patch
+split: development
+prompt: >-
+  Repair api_patch.py. apply_patch(document, patch) implements JSON Merge Patch. Object fields merge recursively, null fields remove keys, and arrays and scalar roots replace their targets. Return an independent deep copy. Edit only api_patch.py.
+output_files: [api_patch.py]
+scorer: pytest

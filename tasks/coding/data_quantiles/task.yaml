@@ -1,0 +1,6 @@
+id: data_quantiles
+split: development
+prompt: >-
+  Repair data_quantiles.py. quantile(values, p) ignores None entries, sorts remaining finite numbers without mutating input and linearly interpolates at (n-1)*p. Return None for no observations. Raise ValueError for p outside [0,1], including NaN, even with no data. Edit only data_quantiles.py.
+output_files: [data_quantiles.py]
+scorer: pytest

@@ -1,0 +1,6 @@
+id: atomic_export
+split: development
+prompt: >-
+  In exporter.py fix atomic_write(target, writer) where writer(stream) writes text to a stream. If writer raises, preserve any existing target file and leave no leftover temp file. Allowed edit: exporter.py.
+output_files: [exporter.py]
+scorer: pytest

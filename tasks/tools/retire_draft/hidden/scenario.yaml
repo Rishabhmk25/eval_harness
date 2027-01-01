@@ -1,0 +1,13 @@
+category: argument
+initial:
+  draft:17: old
+  draft:71: keep
+expected:
+  draft:71: keep
+answer: done
+accepted:
+- - - delete_value
+    - key: draft:17
+rejected:
+- - delete_value
+  - key: draft:71

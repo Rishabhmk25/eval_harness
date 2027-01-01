@@ -1,0 +1,4 @@
+[
+  "hidden.test_join_orders::test_preserves_missing_lookup",
+  "hidden.test_join_orders::test_rejects_duplicate_lookup_key"
+]

@@ -1,0 +1,13 @@
+category: argument
+initial: {}
+expected:
+  retry_delay: 0
+answer: done
+accepted:
+- - - set_value
+    - key: retry_delay
+      value: 0
+rejected:
+- - set_value
+  - key: retry_delay
+    value: false

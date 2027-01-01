@@ -1,0 +1,58 @@
+{
+  "trial": {
+    "arm": "react",
+    "task": "coding/atomic_export",
+    "repeat": 0,
+    "outcome": "passed"
+  },
+  "events": [
+    {
+      "seq": 1,
+      "kind": "setup"
+    },
+    {
+      "seq": 2,
+      "kind": "solve"
+    },
+    {
+      "seq": 3,
+      "kind": "model_request"
+    },
+    {
+      "seq": 4,
+      "kind": "model_response"
+    },
+    {
+      "seq": 5,
+      "kind": "tool_result"
+    },
+    {
+      "seq": 6,
+      "kind": "model_request"
+    },
+    {
+      "seq": 7,
+      "kind": "model_response"
+    },
+    {
+      "seq": 8,
+      "kind": "tool_result"
+    },
+    {
+      "seq": 9,
+      "kind": "model_request"
+    },
+    {
+      "seq": 10,
+      "kind": "model_response"
+    },
+    {
+      "seq": 11,
+      "kind": "tool_result"
+    },
+    {
+      "seq": 12,
+      "kind": "model_request"
+    }
+  ]
+}

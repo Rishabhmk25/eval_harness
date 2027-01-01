@@ -1,0 +1,5 @@
+[
+  "hidden.test_hidden::test_reset",
+  "hidden.test_hidden::test_gaps",
+  "hidden.test_hidden::test_lazy"
+]

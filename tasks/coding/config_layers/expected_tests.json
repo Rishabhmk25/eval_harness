@@ -1,0 +1,4 @@
+[
+  "hidden.test_config_layers::test_explicit_false_and_zero_survive",
+  "hidden.test_config_layers::test_none_does_not_erase"
+]

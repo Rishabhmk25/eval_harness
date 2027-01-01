@@ -1,0 +1,22 @@
+{
+  "react": {
+    "valid": 30,
+    "unresolved": 0,
+    "pass_rate": 0.7333333333333333
+  },
+  "direct": {
+    "valid": 30,
+    "unresolved": 0,
+    "pass_rate": 0.6
+  },
+  "direct_minus_react": {
+    "valid_pairs": 30,
+    "matched_tasks": 10,
+    "provisional": false,
+    "difference_pp": -13.333333333333334,
+    "interval_pp": [
+      -46.66666666666667,
+      20.0
+    ]
+  }
+}

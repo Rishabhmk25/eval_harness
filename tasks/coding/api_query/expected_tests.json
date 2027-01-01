@@ -1,0 +1,5 @@
+[
+  "hidden.test_hidden::test_repeat",
+  "hidden.test_hidden::test_escape",
+  "hidden.test_hidden::test_falsey"
+]

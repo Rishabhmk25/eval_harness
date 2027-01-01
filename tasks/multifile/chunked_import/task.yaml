@@ -1,0 +1,15 @@
+id: chunked_import
+split: development
+prompt: |
+  Fix streaming CSV import in lines.py and importer.py. physical_lines(chunks) consumes a
+  one-shot iterable of arbitrary UTF-8 byte chunks, possibly empty. Strip a UTF-8 BOM only at
+  the start. Yield decoded physical lines preserving the original LF or CRLF terminator. Include
+  a final unterminated line if nonempty. Chunks can split code points, the BOM, and CRLF.
+  records(chunks) yields dictionaries from the first CSV row (header) and subsequent data rows.
+  Use Python's standard strict excel CSV dialect. Preserve embedded newlines, doubled quotes,
+  spaces, and empty fields. Skip blank data rows. Require at least one header field, nonempty
+  unique header names and exact data widths. Raise ValueError for invalid UTF-8, missing or
+  invalid headers, ragged rows and malformed quotes. Both iterators must be lazy and single-pass.
+  Return a complete line or row before requesting more chunks if it is already available.
+output_files: [lines.py, importer.py]
+scorer: pytest

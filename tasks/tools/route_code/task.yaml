@@ -1,0 +1,6 @@
+id: route_code
+split: development
+scorer: tools
+output_files: []
+prompt: Save routing code 0042 under depot as a four-character string. Use only the
+  requested calls, once per operation. Reply with done exactly.

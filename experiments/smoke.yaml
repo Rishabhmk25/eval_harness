@@ -1,0 +1,25 @@
+schema_version: 1
+name: smoke
+mode: fixture
+split: practice
+tasks: [practice/is_palindrome, practice/normalize_tags]
+arms:
+  - id: react
+    adapter: react
+    provider: fake
+    model: scripted-v1
+    sampling: {temperature: 0}
+limits:
+  max_model_calls: 10
+  max_tokens: 30000
+  active_timeout_s: 300
+  hard_timeout_s: 900
+  grade_timeout_s: 30
+repeats: 2
+concurrency: 2
+max_attempts: 2
+max_transport_attempts: 4
+max_upstream_requests: 0
+max_total_tokens: 0
+schedule_seed: 17
+analysis: {bootstrap_samples: 10000, seed: 42, min_coverage: 0.90}

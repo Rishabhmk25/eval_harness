@@ -1,0 +1,6 @@
+id: api_headers
+split: development
+prompt: >-
+  Repair api_headers.py. merge_headers(base, updates) returns a new dict merging HTTP headers case-insensitively. Last spelling and value win. None in updates removes a header. Keep empty strings and leave the inputs intact. Edit only api_headers.py.
+output_files: [api_headers.py]
+scorer: pytest

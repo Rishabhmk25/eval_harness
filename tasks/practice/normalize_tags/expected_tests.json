@@ -1,0 +1,6 @@
+[
+  "hidden.test_solution::test_empty_input",
+  "hidden.test_solution::test_strip_and_lowercase",
+  "hidden.test_solution::test_remove_empties",
+  "hidden.test_solution::test_mixed_case_duplicates_preserve_first_order"
+]

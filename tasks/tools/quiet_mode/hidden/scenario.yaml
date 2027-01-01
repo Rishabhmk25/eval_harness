@@ -1,0 +1,13 @@
+category: argument
+initial: {}
+expected:
+  alerts.enabled: false
+answer: done
+accepted:
+- - - set_value
+    - key: alerts.enabled
+      value: false
+rejected:
+- - set_value
+  - key: alerts.enabled
+    value: 'false'

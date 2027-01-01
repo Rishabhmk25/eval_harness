@@ -1,0 +1,34 @@
+category: workflow
+initial:
+  ticket:
+    id: 91
+    status: closed
+expected:
+  archive:
+    id: 91
+    status: closed
+answer: done
+accepted:
+- - - get_value
+    - key: ticket
+  - - set_value
+    - key: archive
+      value:
+        id: 91
+        status: closed
+  - - get_value
+    - key: archive
+  - - delete_value
+    - key: ticket
+rejected:
+- - get_value
+  - key: ticket
+- - set_value
+  - key: archive
+    value:
+      id: 91
+      status: closed
+- - delete_value
+  - key: ticket
+- - get_value
+  - key: archive

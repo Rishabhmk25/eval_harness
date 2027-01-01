@@ -1,0 +1,13 @@
+category: argument
+initial: {}
+expected:
+  alias: null
+answer: done
+accepted:
+- - - set_value
+    - key: alias
+      value: null
+rejected:
+- - set_value
+  - key: alias
+    value: 'null'

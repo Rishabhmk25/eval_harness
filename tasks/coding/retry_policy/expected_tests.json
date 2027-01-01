@@ -1,0 +1,4 @@
+[
+  "hidden.test_retry_policy::test_success_on_final_permitted_attempt",
+  "hidden.test_retry_policy::test_exhaustion_reraises"
+]

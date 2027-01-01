@@ -1,0 +1,5 @@
+[
+  "hidden.test_hidden::test_merge",
+  "hidden.test_hidden::test_scalar",
+  "hidden.test_hidden::test_arrays"
+]

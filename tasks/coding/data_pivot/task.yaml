@@ -1,0 +1,6 @@
+id: data_pivot
+split: development
+prompt: >-
+  Repair data_pivot.py. pivot(records) takes triples (row, column, amount) and returns (column_names, rows). Columns and rows follow first appearance. Rows are (row_name, values_list) pairs. Sum duplicate cells, ignore None amounts while retaining their axes, and mark missing cells None. Keep real zeros. Edit only data_pivot.py.
+output_files: [data_pivot.py]
+scorer: pytest

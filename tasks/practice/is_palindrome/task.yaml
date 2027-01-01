@@ -1,0 +1,7 @@
+id: is_palindrome
+split: practice
+prompt: >-
+  In solution.py implement is_palindrome(s: str) -> bool.
+  Ignore case and non-alphanumeric characters. Empty input is a palindrome.
+output_files: [solution.py]
+scorer: pytest

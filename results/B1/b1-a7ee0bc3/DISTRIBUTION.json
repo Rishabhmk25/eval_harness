@@ -1,0 +1,22 @@
+{
+  "bundle_id": "b1-a7ee0bc3",
+  "study": "B1",
+  "license": "MIT",
+  "permitted_files": {
+    "agents.md": "Experiment card matching pinned SHA-256.",
+    "trials.json": "Allowlisted per-trial fields only: arm, task, repeat, outcome.",
+    "summary.json": "Recomputed aggregate pass rates, coverage, paired difference, and 95% CI.",
+    "trace.json": "Single sanitized excerpt limited to event seq and allowlisted kind."
+  },
+  "excluded_private_data": [
+    "raw provider requests and responses",
+    "tool outputs and file contents",
+    "credentials and environment variables",
+    "private hidden grading tests"
+  ],
+  "reproduction_modes": {
+    "report_regeneration": true,
+    "offline_model_replay": false,
+    "notes": "Report regeneration works offline without credentials via make verify-results. Full model-call replay requires the private runs/b1-a7ee0bc3/ archive."
+  }
+}

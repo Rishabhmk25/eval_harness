@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="358" viewBox="0 0 920 358" role="img" aria-labelledby="title desc">
+<title id="title">B1 coding results and 95% task bootstrap intervals</title>
+<desc id="desc">Dots show estimates. Horizontal lines show uncertainty. The paired interval crosses zero.</desc>
+<rect width="920" height="358" rx="16" fill="#112a32"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#f5fbfa">
+<text x="32" y="38" fill="#f5fbfa" font-size="22" font-weight="700" text-anchor="start">Pass rate</text>
+<text x="886" y="37" fill="#c9dcdf" font-size="15" font-weight="400" text-anchor="end">10 tasks   /   3 repeats   /   60 trials</text>
+<text x="651" y="74" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="start">Estimate</text>
+<text x="886" y="74" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="end">95% interval</text>
+<path d="M224 83v96" stroke="#36515a"/>
+<text x="224" y="74" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="middle">0%</text>
+<path d="M324 83v96" stroke="#36515a"/>
+<text x="324" y="74" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="middle">25%</text>
+<path d="M424 83v96" stroke="#36515a"/>
+<text x="424" y="74" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="middle">50%</text>
+<path d="M524 83v96" stroke="#36515a"/>
+<text x="524" y="74" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="middle">75%</text>
+<path d="M624 83v96" stroke="#36515a"/>
+<text x="624" y="74" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="middle">100%</text>
+<text x="32" y="114" fill="#f5fbfa" font-size="18" font-weight="600" text-anchor="start">ReAct</text>
+<path d="M410.67 108H624.00 M410.67 100v16 M624.00 100v16" stroke="#63e1be" stroke-width="3" fill="none"/>
+<circle cx="517.33" cy="108" r="8" fill="#63e1be" stroke="#112a32" stroke-width="2"/>
+<text x="651" y="114" fill="#63e1be" font-size="17" font-weight="700" text-anchor="start">73.3%</text>
+<text x="886" y="114" fill="#c9dcdf" font-size="14" font-weight="400" text-anchor="end">46.7–100.0%</text>
+<text x="32" y="162" fill="#f5fbfa" font-size="18" font-weight="600" text-anchor="start">Direct</text>
+<path d="M344.00 156H584.00 M344.00 148v16 M584.00 148v16" stroke="#91c4ff" stroke-width="3" fill="none"/>
+<circle cx="464.00" cy="156" r="8" fill="#91c4ff" stroke="#112a32" stroke-width="2"/>
+<text x="651" y="162" fill="#91c4ff" font-size="17" font-weight="700" text-anchor="start">60.0%</text>
+<text x="886" y="162" fill="#c9dcdf" font-size="14" font-weight="400" text-anchor="end">30.0–90.0%</text>
+<path d="M32 198H888" stroke="#36515a"/>
+<text x="32" y="234" fill="#f5fbfa" font-size="20" font-weight="700" text-anchor="start">Paired difference</text>
+<text x="886" y="234" fill="#c9dcdf" font-size="15" font-weight="400" text-anchor="end">Percentage points</text>
+<path d="M224 277v54" stroke="#36515a"/>
+<text x="224" y="268" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="middle">-50</text>
+<path d="M324 277v54" stroke="#36515a"/>
+<text x="324" y="268" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="middle">-25</text>
+<path d="M424 277v54" stroke="#b1c6ca"/>
+<text x="424" y="268" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="middle">0</text>
+<path d="M524 277v54" stroke="#36515a"/>
+<text x="524" y="268" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="middle">25</text>
+<path d="M624 277v54" stroke="#36515a"/>
+<text x="624" y="268" fill="#b1c6ca" font-size="14" font-weight="400" text-anchor="middle">50</text>
+<text x="32" y="310" fill="#f5fbfa" font-size="18" font-weight="600" text-anchor="start">Direct − ReAct</text>
+<path d="M237.33 304H504.00 M237.33 296v16 M504.00 296v16" stroke="#ffd38a" stroke-width="3" fill="none"/>
+<circle cx="370.67" cy="304" r="8" fill="#ffd38a" stroke="#112a32" stroke-width="2"/>
+<text x="651" y="310" fill="#ffd38a" font-size="17" font-weight="700" text-anchor="start">-13.33 pp</text>
+<text x="886" y="310" fill="#c9dcdf" font-size="14" font-weight="400" text-anchor="end">-46.67 to +20.00</text>
+</g>
+</svg>

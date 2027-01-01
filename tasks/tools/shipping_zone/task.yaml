@@ -1,0 +1,6 @@
+id: shipping_zone
+split: development
+scorer: tools
+output_files: []
+prompt: Set zone to the uppercase two-letter country code for Japan. Use only the
+  requested calls, once per operation. Reply with done exactly.

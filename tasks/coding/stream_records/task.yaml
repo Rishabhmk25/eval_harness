@@ -1,0 +1,6 @@
+id: stream_records
+split: development
+prompt: >-
+  In stream.py fix read_lines(chunks) to yield newline-delimited UTF-8 lines across arbitrary byte chunks, handling split multibyte chars and a missing final newline. Allowed edit: stream.py.
+output_files: [stream.py]
+scorer: pytest

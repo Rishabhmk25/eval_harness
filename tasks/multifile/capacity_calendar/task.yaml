@@ -1,0 +1,16 @@
+id: capacity_calendar
+split: development
+prompt: |
+  Fix seat availability for a shared workspace in timeline.py and search.py. Bookings are
+  a single-use iterable of (start, end, seats). All timestamps are ISO 8601 strings with an
+  explicit offset or Z. Intervals are half-open. occupancy(bookings) yields (aware UTC datetime,
+  occupied seats) at each instant the total changes, in chronological order. Aggregate simultaneous
+  events and omit net zero changes. Include the final change back to zero. openings(bookings,
+  start, end, capacity, required, minutes) returns an ordered list of maximal (start, end) UTC
+  datetime tuples within the query window where at least required seats remain continuously free
+  for at least minutes minutes. Join across changes that keep enough seats free. Handle bookings
+  extending beyond the query, and overbooking. Reject naive timestamps, non-increasing intervals,
+  and invalid seat counts, capacity, required or minutes (positive integers only, no booleans)
+  with ValueError, including invalid bookings outside the window. Do not iterate minute by minute.
+output_files: [timeline.py, search.py]
+scorer: pytest

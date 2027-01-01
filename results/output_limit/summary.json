@@ -1,0 +1,99 @@
+{
+  "b1-a7ee0bc3": {
+    "max_output_tokens": 8192,
+    "react": {
+      "within_budget_passes": 22,
+      "graded_correct": 30,
+      "correct_at_call_limit": 8,
+      "pass_rate_pct": {
+        "estimate": 73.3333,
+        "interval": [
+          46.6667,
+          100.0
+        ]
+      },
+      "requests": 257,
+      "tokens": 369198,
+      "median_active_ms": 7879.5
+    },
+    "direct": {
+      "within_budget_passes": 18,
+      "graded_correct": 18,
+      "correct_at_call_limit": 0,
+      "pass_rate_pct": {
+        "estimate": 60.0,
+        "interval": [
+          30.0,
+          90.0
+        ]
+      },
+      "requests": 30,
+      "tokens": 123459,
+      "median_active_ms": 1541.5
+    },
+    "direct_minus_react_pp": {
+      "estimate": -13.3333,
+      "interval": [
+        -46.6667,
+        20.0
+      ]
+    },
+    "direct_diagnostics": {
+      "empty": 12,
+      "finish_counts": {
+        "unrecorded": 30
+      },
+      "empty_with_all_completion_tokens_used_for_reasoning": null,
+      "correct_above_8192": 0
+    }
+  },
+  "b1-16k-8cc3aaa4": {
+    "max_output_tokens": 16384,
+    "react": {
+      "within_budget_passes": 22,
+      "graded_correct": 30,
+      "correct_at_call_limit": 8,
+      "pass_rate_pct": {
+        "estimate": 73.3333,
+        "interval": [
+          46.6667,
+          100.0
+        ]
+      },
+      "requests": 257,
+      "tokens": 371229,
+      "median_active_ms": 7571.0
+    },
+    "direct": {
+      "within_budget_passes": 24,
+      "graded_correct": 24,
+      "correct_at_call_limit": 0,
+      "pass_rate_pct": {
+        "estimate": 80.0,
+        "interval": [
+          50.0,
+          100.0
+        ]
+      },
+      "requests": 30,
+      "tokens": 214053,
+      "median_active_ms": 1707.5
+    },
+    "direct_minus_react_pp": {
+      "estimate": 6.6667,
+      "interval": [
+        -10.0,
+        30.0
+      ]
+    },
+    "direct_diagnostics": {
+      "empty": 6,
+      "finish_counts": {
+        "stop": 24,
+        "length": 6
+      },
+      "empty_with_all_completion_tokens_used_for_reasoning": 6,
+      "correct_above_8192": 6
+    }
+  }
+}

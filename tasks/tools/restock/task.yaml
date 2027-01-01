@@ -1,0 +1,6 @@
+id: restock
+split: development
+scorer: tools
+output_files: []
+prompt: Read stock, add 6 units and save the new count to stock. Read stock back to
+  confirm. Use only the requested calls, once per operation. Reply with done exactly.

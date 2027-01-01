@@ -1,0 +1,6 @@
+id: cache_scope
+split: development
+prompt: >-
+  In cache.py fix make_cache_key(tenant, locale, item_id) so cached entries are scoped by tenant, locale, and item_id without collisions. Allowed edit: cache.py. Example: see test_public.py.
+output_files: [cache.py]
+scorer: pytest

@@ -1,0 +1,7 @@
+id: archive_ticket
+split: development
+scorer: tools
+output_files: []
+prompt: Read ticket then save its value under archive. Verify archive by reading it
+  before deleting ticket. Use only the requested calls, once per operation. Reply
+  with done exactly.

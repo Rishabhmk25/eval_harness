@@ -1,0 +1,6 @@
+id: api_query
+split: development
+prompt: >-
+  Repair api_query.py. query(params) must return a URL query string in input order. Repeat keys for lists, omit None values, keep zero and empty strings, and percent-encode UTF-8 with spaces as %20. Edit only api_query.py.
+output_files: [api_query.py]
+scorer: pytest

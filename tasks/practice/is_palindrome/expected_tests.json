@@ -1,0 +1,8 @@
+[
+  "hidden.test_solution::test_empty",
+  "hidden.test_solution::test_punctuation_only",
+  "hidden.test_solution::test_mixed_case",
+  "hidden.test_solution::test_numeric",
+  "hidden.test_solution::test_positive",
+  "hidden.test_solution::test_negative"
+]

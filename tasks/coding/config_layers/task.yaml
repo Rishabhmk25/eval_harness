@@ -1,0 +1,6 @@
+id: config_layers
+split: development
+prompt: >-
+  In layers.py fix merge_config(defaults, file_cfg, overrides) so later layers override earlier ones, preserving explicit False and 0 values (ignoring only None). Allowed edit: layers.py.
+output_files: [layers.py]
+scorer: pytest

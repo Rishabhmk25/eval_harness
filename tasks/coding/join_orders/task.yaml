@@ -1,0 +1,6 @@
+id: join_orders
+split: development
+prompt: >-
+  In enrich.py fix enrich_orders(orders, customers) so every order row is preserved (missing customer -> None) and duplicate customer IDs raise ValueError. Allowed edit: enrich.py.
+output_files: [enrich.py]
+scorer: pytest

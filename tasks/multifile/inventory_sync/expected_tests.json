@@ -1,0 +1,6 @@
+[
+  "hidden.test_inventory_sync::test_tombstone_survives_next_batch",
+  "hidden.test_inventory_sync::test_ordering_and_net_effects",
+  "hidden.test_inventory_sync::test_conflict_even_when_overtaken",
+  "hidden.test_inventory_sync::test_reject_invalid_stale_data"
+]

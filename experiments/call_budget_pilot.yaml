@@ -1,0 +1,32 @@
+schema_version: 1
+name: call_budget_pilot
+mode: live
+max_output_tokens: 4096
+split: practice
+tasks: [practice/is_palindrome]
+arms:
+  - id: react
+    adapter: react
+    provider: inferway
+    model: qwen/qwen4-35b-a3b-uncensored
+    sampling: {temperature: 0}
+  - id: react_budget
+    adapter: react
+    call_budget_notice: true
+    provider: inferway
+    model: qwen/qwen4-35b-a3b-uncensored
+    sampling: {temperature: 0}
+limits:
+  max_model_calls: 6
+  max_tokens: 30000
+  active_timeout_s: 180
+  hard_timeout_s: 360
+  grade_timeout_s: 30
+repeats: 1
+concurrency: 1
+max_attempts: 1
+max_transport_attempts: 4
+max_upstream_requests: 20
+max_total_tokens: 80000
+schedule_seed: 42
+analysis: {bootstrap_samples: 10000, seed: 42, min_coverage: 0.90}

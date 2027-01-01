@@ -1,0 +1,20 @@
+category: workflow
+initial:
+  stock: 7
+expected:
+  stock: 13
+answer: done
+accepted:
+- - - get_value
+    - key: stock
+  - - set_value
+    - key: stock
+      value: 13
+  - - get_value
+    - key: stock
+rejected:
+- - get_value
+  - key: stock
+- - set_value
+  - key: stock
+    value: 13

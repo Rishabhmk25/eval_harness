@@ -1,0 +1,6 @@
+[
+  "hidden.test_chunked_import::test_all_split_positions",
+  "hidden.test_chunked_import::test_byte_at_a_time_and_terminators",
+  "hidden.test_chunked_import::test_lazy",
+  "hidden.test_chunked_import::test_bad_input"
+]

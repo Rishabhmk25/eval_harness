@@ -1,0 +1,31 @@
+schema_version: 1
+name: multifile_pilot
+mode: live
+max_output_tokens: 8192
+split: development
+tasks: [multifile/build_waves]
+arms:
+  - id: react
+    adapter: react
+    provider: inferway
+    model: qwen/qwen4-35b-a3b-uncensored
+    sampling: {temperature: 0}
+  - id: direct
+    adapter: direct
+    provider: inferway
+    model: qwen/qwen4-35b-a3b-uncensored
+    sampling: {temperature: 0}
+limits:
+  max_model_calls: 10
+  max_tokens: 30000
+  active_timeout_s: 240
+  hard_timeout_s: 420
+  grade_timeout_s: 30
+repeats: 1
+concurrency: 1
+max_attempts: 1
+max_transport_attempts: 4
+max_upstream_requests: 20
+max_total_tokens: 80000
+schedule_seed: 42
+analysis: {bootstrap_samples: 10000, seed: 42, min_coverage: 0.90}

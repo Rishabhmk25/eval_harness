@@ -1,0 +1,7 @@
+[
+  "hidden.test_capacity_calendar::test_simultaneous_utc_and_offsets",
+  "hidden.test_capacity_calendar::test_clip_merge_and_threshold",
+  "hidden.test_capacity_calendar::test_overbooked_and_unavailable",
+  "hidden.test_capacity_calendar::test_noncontiguous",
+  "hidden.test_capacity_calendar::test_invalid"
+]

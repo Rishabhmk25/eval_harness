@@ -1,0 +1,6 @@
+id: zero_delay
+split: development
+scorer: tools
+output_files: []
+prompt: Set retry_delay to zero seconds as an integer. Use only the requested calls,
+  once per operation. Reply with done exactly.

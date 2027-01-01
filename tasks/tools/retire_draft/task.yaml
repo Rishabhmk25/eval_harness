@@ -1,0 +1,6 @@
+id: retire_draft
+split: development
+scorer: tools
+output_files: []
+prompt: Delete draft:17 while keeping draft:71 intact. Use only the requested calls,
+  once per operation. Reply with done exactly.

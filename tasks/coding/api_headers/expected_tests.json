@@ -1,0 +1,5 @@
+[
+  "hidden.test_hidden::test_replace",
+  "hidden.test_hidden::test_remove",
+  "hidden.test_hidden::test_immutable"
+]
