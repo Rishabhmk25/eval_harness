@@ -139,6 +139,18 @@ flowchart LR
 
 The current runner supports ReAct and Direct. The external CLI adapter is experimental. The [historical B1 run](RELEASE_NOTES.md) used in-process accounting. The follow-up used the Docker gateway. See [design notes](docs/design.md) for retry reservations, replay divergence, and grading limitations.
 
+## Performance and overhead
+
+Measured locally with cached Docker images via `uv run python -m scripts.bench_overhead` (Linux `7.3.11-300.fc45.x86_64`, `24` CPUs, `15.7 GiB` RAM, Docker `29.10.2`, Python `3.12.16`; `5` fresh grader containers per task):
+
+| Metric | Measurement | Breakdown / scope |
+| --- | ---: | --- |
+| Grading latency (`coding/atomic_export`) | **1.24 s** median (`1.23–1.50 s`) | Start `224 ms` · stage `213 ms` · pytest `616 ms` · verify `92 ms` · stop `100 ms` |
+| Grading latency (`multifile/build_waves`) | **1.25 s** median (`1.16–1.26 s`) | Start `216 ms` · stage `216 ms` · pytest `616 ms` · verify `94 ms` · stop `99 ms` |
+| Harness Python RSS (baseline / peak) | **27.8 MiB / 27.8 MiB** | Host runner process only; excludes Docker daemon and container memory |
+| Harness host CPU per grade | **5.7–6.5 ms** (`0.45%–0.51%`) | Orchestrator CPU time as a share of grading wall time |
+| Full-trial non-solve overhead (`wall − active`) | **2.98–3.16 s** median | Across `b1-a7ee0bc3`, `b1-16k-8cc3aaa4`, and `cb-16k-02` (`n = 60` each; setup + collect + grade + teardown) |
+
 ## Task packs
 
 | Pack | Tasks | Purpose |
