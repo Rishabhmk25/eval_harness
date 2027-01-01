@@ -14,40 +14,34 @@ We regraded all 60 saved submissions in fresh Docker containers, then ran both c
 
 **Direct went from 18 to 24 passes when the output limit doubled.** All six new successes came from two tasks (`atomic_export` and `cache_scope`) that each needed more than 14,000 completion tokens. On the six remaining empty replies (`config_layers` and `stream_records`), the provider counted all 16,384 tokens as reasoning. The original run lacked that breakdown, so we cannot assign the same cause to its failures.
 
-ReAct finished within budget on 22 trials in each run, although all 30 sets of files passed grading. The paired 95% intervals for Direct minus ReAct were **−46.67 to +20.00** and **−10.00 to +30.00** percentage points. Both include zero. Because default ReAct is not told its call limit, the harness now supports an opt-in `call_budget_notice` flag that reports total and remaining model calls (with a warning before the final call). The [call-budget ablation](experiments/call_budget.md) is planned to test it against default ReAct and has not been run on Cerebras yet.
+ReAct finished within budget on 22 trials in each run, although all 30 sets of files passed grading. The paired 95% intervals for Direct minus ReAct were **−46.67 to +20.00** and **−10.00 to +30.00** percentage points. Both include zero. Because default ReAct was not told its call limit, we added an opt-in `call_budget_notice` flag and ran a controlled [60-trial ablation](results/call_budget/) (`cb-16k-02`): telling ReAct its remaining calls eliminated **all 9 `max_model_calls` stops** (`21/30` → **`29/30`**, **`+26.67 pp`**, 95% CI `0.00` to `+53.33 pp`), while pushing one `stream_records` repeat past the `30,000`-token ceiling.
 
 The primary score requires correct files **and** a finish within budget. Direct gets the editable file and one generation. ReAct can inspect the project and public tests, run commands, and revise its work. Those differences and the small task set limit what the scores tell us about either approach.
 
 ### Published benchmark summary
 
-| Metric | Original B1 (8,192 cap) | Follow-up (16,384 cap) |
-| --- | ---: | ---: |
-| Matched pairs (10 coding tasks × 3 repeats) | 30/30 | 30/30 |
-| ReAct within-budget passes (`graded correct`) | 22/30 — 73.3% (`30/30`) | 22/30 — 73.3% (`30/30`) |
-| Direct within-budget passes (`empty replies`) | 18/30 — 60.0% (`12`) | 24/30 — 80.0% (`6`) |
-| Direct minus ReAct (95% paired bootstrap CI) | −13.33 pp (−46.67 to +20.00) | +6.67 pp (−10.00 to +30.00) |
-| Total tokens (`ReAct` / `Direct`) | 492,657 (`369,198` / `123,459`) | 585,282 (`371,229` / `214,053`) |
-| Median active time (`ReAct` / `Direct`) | 7.88 s / 1.54 s | 7.57 s / 1.71 s |
-| Unresolved charge holds | 0 | 0 |
+| Run | Tasks × repeats | Output cap | Arm A within-budget (`correct`) | Arm B within-budget (`correct`) | B − A (95% paired CI) | Admission req / tokens | Holds |
+| --- | --- | ---: | --- | --- | --- | --- | ---: |
+| `b1-a7ee0bc3` ([data](results/B1/b1-a7ee0bc3/)) | 10 `coding/` × 3 | 8,192 | `react`: **22/30** — 73.3% (`30/30`) | `direct`: **18/30** — 60.0% (`18/30`, `12` empty) | −13.33 pp (−46.67 to +20.00) | 287 / 492,657 | 0 |
+| `b1-16k-8cc3aaa4` ([data](results/output_limit/)) | 10 `coding/` × 3 | 16,384 | `react`: **22/30** — 73.3% (`30/30`) | `direct`: **24/30** — 80.0% (`24/30`, `6` empty) | +6.67 pp (−10.00 to +30.00) | 287 / 585,282 | 0 |
+| `cb-16k-02` ([data](results/call_budget/)) | 10 `coding/` × 3 | 16,384 | `react`: **21/30** — 70.0% (`30/30`) | `react_budget`: **29/30** — 96.7% (`29/30`, `1` `max_tokens`) | **+26.67 pp** (0.00 to +53.33) | 502 / 781,555 | 0 |
+| `mf-16k-01` ([data](results/multifile/)) | 5 `multifile/` × 3 | 16,384 | `react`: **0/15** — 0.0% (`11` `max_tokens`, `4` `length`) | `direct`: **0/15** — 0.0% (`15` full-reasoning `length`) | 0.00 pp (0.00 to 0.00) | 96 / 655,025 | 0 |
 
-[Compare the two runs](BENCHMARKS.md#output-limit-follow-up) · [Inspect 120 trial records](results/output_limit/trials.json) · [Call-budget ablation](experiments/call_budget.md) · [Read the scoring rules](docs/design.md)
+All four runs used Cerebras `qwen-3.8-27b` (`temperature: 0`, `30,000` tokens/trial, `10` calls max; provider model revision unverified). `make verify-results` verifies all four public bundles offline.
 
-### Call-budget pilot and roadmap
+[Compare B1 vs 16K](BENCHMARKS.md#output-limit-follow-up) · [Call-budget ablation](BENCHMARKS.md#call-budget-visibility-ablation) · [Multi-file results](BENCHMARKS.md#multi-file-repairs) · [Read the scoring rules](docs/design.md)
 
-Before running the full Cerebras ablation, we ran a single-task Inferway smoke check using [call_budget_pilot.yaml](experiments/call_budget_pilot.yaml) (`qwen/qwen4-35b-a3b-uncensored`, `practice/is_palindrome`, `max_model_calls: 6`, `output_limit: 4096`). Both arms passed with `8/8` requests settled (`8,554` tokens, `0` open holds; model revision unverified):
+### Call-budget pilot and completed follow-ups
 
-| Arm | Outcome | Model calls | Active time | Tokens (`prompt` / `completion`) | `budget_notice` events |
-| --- | --- | ---: | ---: | ---: | --- |
-| `react` | `passed` | 5 | 14.18 s | 5,895 (`4,799` / `1,096`) | 0 |
-| `react_budget` | `passed` | 3 | 7.61 s | 2,659 (`2,103` / `556`) | 2 (`5 of 6`, `4 of 6` remaining) |
+Before running Cerebras, we verified `call_budget_notice` with two small Inferway pilots (`qwen/qwen4-35b-a3b-uncensored`, raw records private and not covered by `make verify-results`, model revision unverified):
 
-This is a **plumbing smoke check, not a benchmark result**: raw records remain private (not covered by `make verify-results`), `n = 1` cannot distinguish the arms, and stopping on call 3 of 6 did **not** trigger the 1-call-remaining final warning live.
-
-| Next experiment | Plan | Status |
+| Pilot | Task | Result |
 | --- | --- | --- |
-| Final-call warning smoke check | Tighten `max_model_calls` or pick a call-10 task on Inferway | Pending |
-| Call-budget visibility ablation (`react` vs `react_budget`, 60 trials) | [call_budget.yaml](experiments/call_budget.yaml) · [protocol](experiments/call_budget.md) | Planned (not yet run on Cerebras) |
-| Multi-file coding repairs (5 two-module tasks) | [multifile.yaml](experiments/multifile.yaml) · [tasks](tasks/multifile) | Controls verified offline; not yet live-scored |
+| [call_budget_pilot.yaml](experiments/call_budget_pilot.yaml) | `practice/is_palindrome` (`max_model_calls: 6`, cap `4096`) | Both passed (`react`: 5 calls / 5,895 tok / 14.18 s; `react_budget`: 3 calls / 2,659 tok / 7.61 s, 2 notices; final-call warning not triggered) |
+| [call_budget_final_pilot.yaml](experiments/call_budget_final_pilot.yaml) | `coding/config_layers` (`max_model_calls: 4`, cap `4096`) | `react` `limit_exceeded` (`correct: True`); `react_budget` **`passed`** after receiving the 1-call-remaining final warning (`finish: stop`) |
+| [multifile_pilot.yaml](experiments/multifile_pilot.yaml) | `multifile/build_waves` (cap `8192`) | Both `0/1` — reasoning exhausted the 8,192-token cap (`direct` `7,767/8,192`, `react` `8,192/8,192` on call 3) |
+
+These single-task checks validated the plumbing only; the 60-trial and 30-trial Cerebras results above are the measured comparisons.
 
 ## Quickstart
 
@@ -154,7 +148,7 @@ The current runner supports ReAct and Direct. The external CLI adapter is experi
 | [Multi-file](tasks/multifile) | 5 | Coordinate two modules for dependency scheduling, availability, streaming CSV, inventory replication, or credit allocation |
 | [Tools](tasks/tools) | 15 | Validate tool sequences and resulting state |
 
-The multi-file controls check that applying either reference file alone still fails. These tasks have a [separate experiment plan](experiments/multifile.yaml) and have not been scored with a live model.
+The multi-file controls check that applying either reference file alone still fails. The [multi-file run](results/multifile/) (`mf-16k-01`) scored `0/15` on both arms at `16,384` output tokens / `30,000` trial tokens because reasoning exhausted the budgets.
 
 ## Testing
 

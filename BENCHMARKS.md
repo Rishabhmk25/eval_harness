@@ -51,6 +51,45 @@ The original run used in-process accounting. The follow-up used a Docker gateway
 
 [Trial diagnostics](results/output_limit/trials.json) · [Computed summary](results/output_limit/summary.json) · [Measurement notes](experiments/b1_16k.md) · [Source and data provenance](results/output_limit/README.md)
 
+## Call-budget visibility ablation
+
+**Telling ReAct its call budget eliminated all nine `max_model_calls` stops (`cb-16k-02`).** Default ReAct (`react`) and budget-aware ReAct (`react_budget`, with `call_budget_notice: true`) ran interleaved on the same ten development tasks, `3` repeats each, at `16,384` output tokens / `30,000` trial tokens / `10` calls max (Cerebras `qwen-3.8-27b`, temperature `0`).
+
+| Metric | `react` (control) | `react_budget` (treatment) |
+| --- | ---: | ---: |
+| Within-budget passes | 21/30 (70.0%) | **29/30 (96.7%)** |
+| 95% task bootstrap interval | 40.0% to 100.0% | 90.0% to 100.0% |
+| Graded correct (`ungraded`) | 30/30 (`0`) | 29/30 (`1`) |
+| `max_model_calls` stops | 9 *(all 9 correct)* | **0** |
+| `max_tokens` stops | 0 | 1 (`coding/stream_records` r2) |
+| `budget_notice` events (`final-call warnings`) | 0 (`0`) | 214 (`4` — all 4 passed) |
+| Saved response requests / tokens | 258 / 373,118 | 243 / 394,928 |
+| Median active time | 7.57 s | 8.11 s |
+
+- **Paired difference (`react_budget − react`)**: **`+26.67 pp`** (95% task bootstrap interval **`0.00 to +53.33 pp`**). Because the lower bound sits at `0.00`, this run is strong evidence on these ten tasks without claiming universal significance.
+- **Token trade-off**: the added notice messages increased prompt tokens (`337,204` vs `310,985` across saved responses) and pushed one `stream_records` repeat over the `30,000`-token ceiling before collection (`admission.jsonl` total: `502` requests, `781,555` tokens, `0` holds).
+- **Regrade**: all `59` graded trials matched their saved verdicts in fresh Docker containers via [regrade_outputs.py](scripts/regrade_outputs.py). Model revision was unverified (`revision: None`).
+
+[Sanitized trials](results/call_budget/trials.json) · [Summary](results/call_budget/summary.json) · [Provenance](results/call_budget/README.md) · [Protocol](experiments/call_budget.md)
+
+## Multi-file repairs
+
+**Both arms scored `0/15` on the five two-module tasks at the `16,384` / `30,000`-token ceilings (`mf-16k-01`).** This run used Cerebras `qwen-3.8-27b`, temperature `0`, `3` repeats per task across `multifile/build_waves`, `capacity_calendar`, `chunked_import`, `inventory_sync`, and `invoice_credits`.
+
+| Metric | `react` | `direct` |
+| --- | ---: | ---: |
+| Within-budget passes | 0/15 (0.0%) | 0/15 (0.0%) |
+| `max_tokens` stops (`ungraded`) | 11 | 0 |
+| `tests_failed` / `missing_output` | 4 (`tests_failed`) | 15 (`missing_output`) |
+| Full-reasoning `length` truncations | 4 | **15** |
+| Saved response requests / tokens | 76 / 337,478 | 15 / 252,171 |
+| Median active time | 14.90 s | 9.24 s |
+
+- **Why both failed**: every single Direct call consumed all `16,384` completion tokens on reasoning (`15 × 16,384 = 245,760` completion tokens) and emitted no files. Eleven ReAct trials exhausted the `30,000`-token trial ceiling; the remaining four ended `tests_failed` after hitting `finish_reason: length` with all completion tokens attributed to reasoning (`admission.jsonl` total: `96` requests, `655,025` tokens, `0` holds).
+- **Regrade**: all `19` graded trials (`15` Direct + `4` ReAct) matched their saved verdicts in fresh Docker containers via [regrade_outputs.py](scripts/regrade_outputs.py). Model revision was unverified (`revision: None`).
+
+[Sanitized trials](results/multifile/trials.json) · [Summary](results/multifile/summary.json) · [Provenance](results/multifile/README.md) · [Plan](experiments/multifile.yaml)
+
 ## Original B1 · 8,192 output tokens
 
 ReAct passed four more trials under this rule and used 245,739 more tokens. Of the 30 matched pairs, seven favored ReAct and three favored Direct. The other 20 pairs had the same pass or fail result. With only ten distinct tasks, the data support a description of this pilot and leave the ranking uncertain.

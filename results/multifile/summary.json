@@ -1,0 +1,61 @@
+{
+  "run_id": "mf-16k-01",
+  "experiment": "experiments/multifile.yaml",
+  "model_revision_verified": false,
+  "unresolved_holds": 0,
+  "react": {
+    "n": 15,
+    "within_budget_passes": 0,
+    "graded_correct": 0,
+    "ungraded": 11,
+    "pass_rate_pct": {
+      "estimate": 0.0,
+      "interval": [
+        0.0,
+        0.0
+      ]
+    },
+    "non_pass_reasons": {
+      "max_tokens": 11,
+      "tests_failed": 4
+    },
+    "requests": 76,
+    "prompt_tokens": 114087,
+    "completion_tokens": 223391,
+    "total_tokens": 337478,
+    "median_active_ms": 14900,
+    "full_reasoning_truncations": 4
+  },
+  "direct": {
+    "n": 15,
+    "within_budget_passes": 0,
+    "graded_correct": 0,
+    "ungraded": 0,
+    "pass_rate_pct": {
+      "estimate": 0.0,
+      "interval": [
+        0.0,
+        0.0
+      ]
+    },
+    "non_pass_reasons": {
+      "missing_output": 15
+    },
+    "requests": 15,
+    "prompt_tokens": 6411,
+    "completion_tokens": 245760,
+    "total_tokens": 252171,
+    "median_active_ms": 9238,
+    "full_reasoning_truncations": 15,
+    "empty_replies": 15
+  },
+  "direct_minus_react_pp": {
+    "estimate": 0.0,
+    "interval": [
+      0.0,
+      0.0
+    ]
+  },
+  "total_requests": 91,
+  "total_tokens": 589649
+}

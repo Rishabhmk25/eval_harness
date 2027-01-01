@@ -23,3 +23,4 @@ verify-results:
 	uv run python -m scripts.verify_results results/B1/b1-a7ee0bc3
 	uv run python -m scripts.benchmark_chart --check
 	uv run python -m scripts.output_limit
+	uv run python -m scripts.publish_followups

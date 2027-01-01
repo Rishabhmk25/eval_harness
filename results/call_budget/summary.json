@@ -1,0 +1,63 @@
+{
+  "run_id": "cb-16k-02",
+  "experiment": "experiments/call_budget.yaml",
+  "model_revision_verified": false,
+  "unresolved_holds": 0,
+  "react": {
+    "n": 30,
+    "within_budget_passes": 21,
+    "graded_correct": 30,
+    "ungraded": 0,
+    "pass_rate_pct": {
+      "estimate": 70.0,
+      "interval": [
+        40.0,
+        100.0
+      ]
+    },
+    "non_pass_reasons": {
+      "max_model_calls": 9
+    },
+    "requests": 258,
+    "prompt_tokens": 310985,
+    "completion_tokens": 62133,
+    "total_tokens": 373118,
+    "median_active_ms": 7571.5,
+    "full_reasoning_truncations": 0,
+    "budget_notices": 0,
+    "final_call_warnings": 0
+  },
+  "react_budget": {
+    "n": 30,
+    "within_budget_passes": 29,
+    "graded_correct": 29,
+    "ungraded": 1,
+    "pass_rate_pct": {
+      "estimate": 96.6667,
+      "interval": [
+        90.0,
+        100.0
+      ]
+    },
+    "non_pass_reasons": {
+      "max_tokens": 1
+    },
+    "requests": 243,
+    "prompt_tokens": 337204,
+    "completion_tokens": 57724,
+    "total_tokens": 394928,
+    "median_active_ms": 8108.0,
+    "full_reasoning_truncations": 0,
+    "budget_notices": 214,
+    "final_call_warnings": 4
+  },
+  "react_budget_minus_react_pp": {
+    "estimate": 26.6667,
+    "interval": [
+      0.0,
+      53.3333
+    ]
+  },
+  "total_requests": 501,
+  "total_tokens": 768046
+}
